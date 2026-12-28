@@ -1,9 +1,9 @@
-# UTEF, the UEFITool Exchange Format, version 1 — revision 33
+# UTEF, the UEFITool Exchange Format, version 1
 
 **Version 1.** This text is the definition of version 1. The short text that comes with UEFITool is derived from it,
 and where the two differ, this one is right. Earlier drafts were never versions of the format, and
 **readers do not have to accept streams with the earlier drafts' field names** — `version` stays 1. No stream
-with the pre-release field names was ever emitted by a conforming writer, and a stream
+with the field names of a draft was ever emitted by a conforming writer, and a stream
 that carries one **in its old position** refuses — whether or not the new name is also present: an `insert`
 change carrying `place` (now `position`), a patch object carrying `at` (now `offset`), a change item carrying
 `section` (now `number`), a `code` line carrying `type` (now `code_type`), a `hob` line carrying `type` (now
@@ -245,11 +245,10 @@ and `written` (ranges of the new image) have the object forms their tables show.
   reader refuses a `type` value absent from its own version's set, and same-version schema copies must not
   differ in the `type` enum or in the file/volume/section classification (a new item type needs a new version,
   which binds schema copies too). They may differ only in the tolerated same-version categories listed in
-  [Changing the format](#changing-the-format). At the release the `type` enum and the file/volume/section
-  classification freeze together with the rules text (the `subtype`/`packing` name sets keep growing under the
-  same-version rule),
-  and per-version conformance vectors exercise every enum value, so a schema copy that diverges is caught by
-  tests; until the release there is one authoring hand and all copies come from one source.
+  [Changing the format](#changing-the-format). The `type` enum and the file/volume/section
+  classification are frozen together with the rules text (the `subtype`/`packing` name sets keep growing under the
+  same-version rule), and per-version conformance vectors exercise every enum value, so a schema copy that diverges
+  is caught by tests.
 - **Texts** are for people, and can be worded differently in any version. A text can come from the image: what
   can't be read as UTF-8 or UTF-16 becomes U+FFFD. So no reader looks for an item by its text, or reads facts out
   of one.
@@ -922,7 +921,7 @@ The content-specific rules below apply to a content the reader supports; an unsu
     the run lines that list it (`call`, `interface`, `variable`, `handler`, `access`, `hob`, `service`) and on run
     messages; `continues` only on rest items; `alignment` only on items and never on the root —
     every other field a kind doesn't list is skipped like an
-    unknown one outside `changes`, and refuses the stream in `changes`; a stream carries a pre-release field name
+    unknown one outside `changes`, and refuses the stream in `changes`; a stream carries a draft's field name
     in its old position (the positions are enumerated in the version note above), whether or not the new name is
     also present; a value-conditional field appears where its condition does not hold (`name`
     with `guid` in an item, `number` in an item on a type other than `file` or `section`, `microcode` in an item on
@@ -1064,15 +1063,13 @@ would be left out, both are left out and the tree ends before the one that comes
 
 ## Changing the format
 
-Version 1 is pre-release: this text is its definition. **At the release, the then-current revision is the frozen
-definition of version 1 and every earlier draft is refused**; before that freeze, additions such as the `microcode` item field
-are folded into version 1 (a tree of an older draft without the field no longer fits the schema, which is fine
-before the release); after it, a field that is always there needs a new version. Until then, revisions change accept/refuse rules
-under the same version number, which is why streams of earlier drafts may be refused forever. **The rules of a version bind from the first implementation of
-that version**, and streams of earlier drafts may be refused forever. **A writer gives a stream the lowest version
-that allows all of its lines**, so that a new item type does not raise the version of streams that don't use it.
-Each version ships its own rules text beside its schema, and a stream is read by the rules text and the schema of
-its own version. From the moment a program implements version 1, these rules hold:
+This text is the definition of version 1, and its rules don't change any more. Adding a field that is always there,
+for example, needs a new version; the tolerated same-version additions below follow these unchanged rules. Later
+editions of this version's text can only say the same more clearly. **The rules of a version bind from the first
+implementation of that version**, and streams of earlier drafts may be refused forever. **A writer gives a stream the
+lowest version that allows all of its lines**, so that a new item type does not raise the version of streams that
+don't use it. Each version ships its own rules text beside its schema, and a stream is read by the rules text and the
+schema of its own version. From the moment a program implements version 1, these rules hold:
 
 - **In the same version** a writer may add only what every old reader can safely take: optional fields outside
   `changes` that don't change what the existing fields mean — a field that says something else about old ones, so
@@ -1244,7 +1241,7 @@ therefore remains accepted-with-warning with exit 0.
 | `packed_parent_with_children.utef` | accepted: an item with `packing` and no `inner` has children in its body as it is, with the ordinary footprint, offset-order and non-overlap rules |
 | `tree_joined.utef` | accepted: a joined item and its rest item, 20 items in all, with places recomputed by the general formula |
 | `tests/run.py` | makes further streams in a temporary folder, among them one at each limit and one a step over it, and those with every fixed name of the schema and with an unknown one in each field. `tests/README.md` says what each script makes |
-| `refused/*.utef` | refuse each single-stream file; for multi-stream files, `tests/vectors.json` states the expectation of each stream. Those whose names begin with `changes_` are for the image of `tree.utef`. Required in this revision, besides the existing ones: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `problem_tree_wrong_data.utef`, `no_image_data_without_image.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_with_done.utef`, `report_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `name_with_guid.utef`, `subtype_on_none.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `handler_number_with_guid.utef`, `run_second_state.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef` |
+| `refused/*.utef` | refuse each single-stream file; for multi-stream files, `tests/vectors.json` states the expectation of each stream. Those whose names begin with `changes_` are for the image of `tree.utef`. Required are among others: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `problem_tree_wrong_data.utef`, `no_image_data_without_image.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_with_done.utef`, `report_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `name_with_guid.utef`, `subtype_on_none.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `handler_number_with_guid.utef`, `run_second_state.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef` |
 
 - **Image cases:** `wrong_image.utef` exercises the mismatch case (the reader holds a DIFFERENT image — refused
   in every content); `image_not_held.utef` exercises the no-image case (the reader is given
@@ -1265,14 +1262,10 @@ therefore remains accepted-with-warning with exit 0.
   implementation tests a name that is not in NFC and one with a Cf character itself, because a checking reader
   refuses and a byte-as-is reader may accept; both behaviors conform.
 
-- **Renamed and dropped vectors:** the old `refused/no_image.utef` and its `tests/vectors.json` key are removed;
-  its replacement is `refused/no_image_data_without_image.utef`. The accepted root `no_image.utef` stays.
-  `refused/changes_not_finished.utef` is also removed: it now breaks the same end-field rule as
-  `changes_exit_done.utef`.
-  `fallback_no_candidate.utef` is dropped: in the lookup context of [Pointing](#pointing-to-an-item), the root
-  always fits a single range, so the fallback always ends with an item. A `findings`, `outcome` or `run` stream
-  that points to an item and names no image is refused anyway. `continues_cycle.utef` is dropped: a `continues` cycle is impossible under the rest-item rules (a rest
-  item has no `inner`) — readers may still refuse one defensively.
+- **What has no example:** in the lookup context of [Pointing](#pointing-to-an-item), the root always fits a single
+  range, so the fallback always ends with an item. A `findings`, `outcome` or `run` stream that points to an item and
+  names no image is refused anyway. A `continues` cycle is impossible under the rest-item rules (a rest item has no
+  `inner`), but readers may still refuse one defensively.
 - **Helper files:** every helper `.utef` under `examples/` has its own `tests/vectors.json` entry. Helper data may
   use `.bin`, as `multi_stream_list.bin` does.
 
