@@ -17,7 +17,9 @@ Without CMake, one command makes the program:
 
 The three definitions turn on the hardened mode of the standard library, so that an index out of bounds, should there
 be a fault in the code, stops the program instead of reading or writing somewhere else. Each standard library knows one
-of them and ignores the others. All code of a program has to be built with the same mode.
+of them and ignores the others. All code of a program has to be built with the same mode. In C++11 the library of GCC
+leaves out one check, that of an index into a constant `std::array`. The reader has such arrays only for tables of its
+own, and takes no index into them from its input.
 
 ## Use in a program
 

@@ -37,6 +37,11 @@ void index_string() {
     static_cast<void>(got);
 }
 void index_array() {
+    std::array<int, 4> some = {{1, 2, 3, 4}};
+    volatile int got = some[hidden(4)];
+    static_cast<void>(got);
+}
+void index_constant_array() {
     const std::array<int, 4> some = {{1, 2, 3, 4}};
     volatile int got = some[hidden(4)];
     static_cast<void>(got);
@@ -117,6 +122,12 @@ void test_hardening() {
     CHECK(is_stopped(index_vector));
     CHECK(is_stopped(index_string));
     CHECK(is_stopped(index_array));
+    // In C++11 the library of GCC doesn't check the index into a constant array
+#if !defined(__GLIBCXX__) || __cplusplus >= 201402L
+    CHECK(is_stopped(index_constant_array));
+#else
+    static_cast<void>(index_constant_array);
+#endif
     CHECK(is_stopped(index_view));
     CHECK(is_stopped(part_of_view));
     CHECK(is_stopped(part_that_wraps_around));

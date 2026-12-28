@@ -130,13 +130,14 @@ void test_patches() {
     REFUSES(changes(change("patch", "\"region\":\"bios\"", PATCH)), "only for a section");
 }
 
+std::string section(const std::string& path, int number, std::uint64_t at, std::uint64_t size,
+                    const std::string& more = "") {
+    return replaced(item(path, "section", at, 0, size, {{at, size}}, more), "\"number\":25",
+                    "\"number\":" + std::to_string(number));
+}
+
 // A tree with two files of the same GUID. The first one has a volume in it, with a file that has two sections
 Held held_tree() {
-    const auto section = [](const std::string& path, int number, std::uint64_t at, std::uint64_t size,
-                            const std::string& more = "") {
-        return replaced(item(path, "section", at, 0, size, {{at, size}}, more), "\"number\":25",
-                        "\"number\":" + std::to_string(number));
-    };
     const auto microcode = [](const std::string& path, const std::string& type, std::uint64_t at,
                               const std::string& id) {
         return item(path, type, at, 0, 10, {{at, 10}}, ",\"microcode\":\"" + id + "\"");
