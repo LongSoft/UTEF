@@ -3,7 +3,7 @@
 
 Each has a line in COMMANDS. One that is not built is left out, unless it is named. Exits with 1 if one is wrong.
 Beside the examples it asks about streams that the scripts in MAKERS make in a temporary folder, and commands.py asks
-what the command does with its arguments and files."""
+what the command does with its arguments and files. Where there is /dev/stdin, the streams come through a pipe too."""
 import concurrent.futures
 import itertools
 import json
@@ -19,6 +19,7 @@ COMMANDS = {'python': [sys.executable, '-I', 'python/utef-check.py'], 'cpp': ['c
             'rust': ['rust/target/release/utef-check'], 'go': ['go/utef-check'],
             'typescript': ['node', 'typescript/utef-check.ts'], 'c': ['c/build/utef-check']}
 SECONDS = 20  # The longest that one file may take
+MOST_PIPED_BYTES = 2 ** 24  # Without those that are there for their size
 KNOWN = {'accepted', 'content', 'items', 'found', 'reason', 'behind'}
 sys.path.insert(0, os.path.join(ROOT, 'tests'))  # With -I the folder of the script isn't there
 import commands  # noqa: E402
@@ -71,6 +72,31 @@ def options_of(vector):
     return options + ['--' + word for word in ('no-image', 'many') if vector.get(word)]
 
 
+def names_file(line):
+    """Whether a line of a stream is a change whose data are in a file"""
+    try:
+        line = json.loads(line)
+    except (ValueError, RecursionError):
+        return False
+    return type(line) is dict and line.get('kind') == 'change' and 'file' in line
+
+
+def through_pipe(name, vector):
+    """The entry for the same bytes from a pipe. It has no folder, so the data file has to be named, and a list that
+    names a file is refused. None if the file can't be asked about like that"""
+    path = os.path.join(EXAMPLES, name)
+    if vector.get('many') or os.path.getsize(path) > MOST_PIPED_BYTES:
+        return None
+    says, stream = list(vector['says']), -1
+    with open(path, 'rb') as f:
+        for row, line in enumerate(f):
+            stream += line.startswith(b'{"kind":"start"') or row == 0
+            if b'"file"' in line and stream < len(says) and says[stream].get('accepted') and names_file(line):
+                says[stream] = {'accepted': False}
+    data = {'data': path + '.data'} if 'data' not in vector and os.path.exists(path + '.data') else {}
+    return dict(vector, says=says, piped=True, **data)
+
+
 def short(said):
     """An answer without the texts, in which implementations can differ. An empty line stays None"""
     return [line
@@ -99,9 +125,11 @@ def difference(said, wanted, path):
 
 def wrong(command, name, vector):
     """What is wrong with the answer about this file, or '' if nothing is"""
+    path = os.path.join(EXAMPLES, name)
     try:
-        done = subprocess.run([*command, *options_of(vector), os.path.join(EXAMPLES, name)], capture_output=True,
-                              timeout=SECONDS)
+        with open(path if vector.get('piped') else os.devnull, 'rb') as f:
+            done = subprocess.run([*command, *options_of(vector), '/dev/stdin' if vector.get('piped') else path],
+                                  input=f.read(), capture_output=True, timeout=SECONDS)
         said = [json.loads(line) if line else None for line in done.stdout.decode('utf-8').splitlines()]
     except subprocess.TimeoutExpired:
         return 'it takes more than %d seconds' % SECONDS
@@ -112,19 +140,22 @@ def wrong(command, name, vector):
     if any(type(line) is not dict or set(line) - KNOWN for line in said if line is not None or not vector.get('many')):
         return 'it has a line or a field that is not in tests/README.md'
     if short(said) != vector['says']:
-        return difference(said, vector['says'], os.path.join(EXAMPLES, name))
+        return difference(said, vector['says'], path)
     is_good = vector.get('many') or all(line.get('accepted', True) for line in said)
     return '' if done.returncode == (not is_good) else 'the exit code is %d' % done.returncode
 
 
 def faults_of(name, vectors):
     """Prints how many files an implementation gets right, and returns a line for each other one"""
-    command = command_of(name)
+    command, asked = command_of(name), list(vectors.items())
+    if os.path.exists('/dev/stdin'):
+        asked += [(file, piped) for file, vector in vectors.items() for piped in [through_pipe(file, vector)] if piped]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         checked = pool.submit(commands.check, command, EXAMPLES)
-        answers = list(pool.map(lambda one: wrong(command, *one), vectors.items()))
+        answers = list(pool.map(lambda one: wrong(command, *one), asked))
         count, faults = checked.result()
-    bad = [(os.path.basename(file), answer) for file, answer in zip(vectors, answers) if answer]
+    bad = [(os.path.basename(file) + (' through a pipe' if vector.get('piped') else ''), answer)
+           for (file, vector), answer in zip(asked, answers) if answer]
     print('%-10s %d files right, %d wrong; %d checks of the command right, %d wrong' % (
         name, answers.count(''), len(bad), count - len(faults), len(faults)))
     return ['%s, %s: %s' % (name, *one) for one in bad] + ['%s %s' % (name, fault) for fault in faults]

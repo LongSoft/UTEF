@@ -140,6 +140,7 @@ def check(command, examples):
             expect(['/dev/stdin'], 1, ['no'], named)
             expect(['/dev/stdin'], 0, ['changes'], changes(bytes='00'))
             expect(['/dev/stdin'], 1, ['no'], stream)
+            expect(['/dev/stdin'], 1, ['no'], b'{"file":"a.bin"}\n')  # A line that doesn't say what it is
             expect(['--data', 'whole.utef.data', '/dev/stdin'], 0, ['tree'], stream)
             os.mkfifo(os.path.join(folder, 'pipe'))  # Nobody writes into it, so opening it must not wait
             expect(['--data', 'pipe', 'tree.utef'], 1, ['no'])

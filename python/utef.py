@@ -591,7 +591,8 @@ class Reader:
             if is_framed:
                 try:
                     line = parse(row)
-                    need(has_folder or line['kind'] != 'change' or 'file' not in line, 'it names a file, and has no folder')
+                    need(has_folder or line.get('kind') != 'change' or 'file' not in line,
+                         'it names a file, and has no folder')
                 except Refused as error:
                     wrong = 'line %d: %s' % (place, error)
             kind = line.get('kind')  # A line that is refused has none, as it can't be trusted to say what it is

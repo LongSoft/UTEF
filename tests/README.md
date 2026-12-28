@@ -65,5 +65,8 @@ the schema, and never from an implementation. In most files each stream says in 
 `commands.py` makes no streams to compare. It asks each command what it does with wrong arguments, with files that are
 missing or don't fit together, with a pipe, and with many files.
 
+Where the system has `/dev/stdin`, each of these files but the largest comes through a pipe once more, with its data
+file named. The answers are the same but for a list that names a file, which is refused there.
+
 `compare.py FIRST SECOND` alters the examples at random and shows where two implementations differ. Each difference is a
 fault of one of them, or of the text. It is quick only if both have `--many`.
