@@ -39,12 +39,46 @@ JSON object per line for everything that is said, and one binary file for all by
   streams that every reader supporting their content refuses. What a reader has to make of them is in
   [Tests](#tests). It also states what the files must satisfy.
 
+## Terminology
+
+These definitions are informative summaries; the referenced rules control acceptance and application.
+
+- **Stream:** the per-stream JSONL unit under [Streams](#streams), including the stated leading, trailing and
+  multi-stream segmentation cases.
+- **Item:** a tree row describing firmware structure and its bytes under [Items](#items); a pointing object
+  references an item and is not another tree row.
+- **Place:** the computed list of byte ranges locating an item's bytes under [Places](#places); a path is only
+  a hint.
+- **Open name:** a literal name or report word in a field explicitly declared open under [Values](#values).
+  A reader preserves and compares its source spelling even when unknown; open names do not make unknown line
+  kinds or change instructions acceptable.
+- **Frozen baseline:** the versioned rules, closed values and field-presence baselines used for acceptance.
+  Later same-version writer schemas do not redefine them; see
+  [Changing the format](#changing-the-format).
+- **Growing kind:** the item classification assigned atomically with a newly known open type name for pointing
+  and patches. A shared name's kind never changes, and field presence alone does not prove a kind.
+- **Reader holdings:** the image, tree, list, data and payload inputs, and Unicode tables, available to a reader
+  for a stream. Holdings, reader state and reader knowledge change acceptance only where
+  [Decisions](#decisions) and the content rules say so.
+- **Acceptance:** the per-stream verdict after framing, token, content and applicable holding and knowledge
+  rules. It is not verification of every payload or permission to apply a list.
+- **Application:** use of a `changes` list to modify an image, distinct from reading or re-saving it; see
+  [Changes](#changes).
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT",
+"RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" are to be interpreted as described in BCP 14
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and
+[RFC 8174](https://www.rfc-editor.org/rfc/rfc8174) when, and only when, they appear in all capitals, as
+shown here. Most rules of this text are written without these words and are just as binding, including
+rules written in lower-case words. Where a reader has a choice, the text says so, and
+[Decisions](#decisions) lists these places.
+
 ## Streams
 
-A stream is text in UTF-8, without a byte order mark. Each line is exactly one JSON object and ends with a
-single line feed; the last line ends with a line feed too. No whitespace may surround the object; inside
-the object only space and tab may separate tokens, and a carriage return may not appear anywhere in
-the stream.
+A stream MUST be UTF-8 text without a byte order mark. Each line MUST be exactly one JSON object and
+MUST end with a single line feed; the last line MUST end with a line feed too. Whitespace MUST NOT
+surround the object; inside the object only space and tab are permitted as token separators, and a
+carriage return MUST NOT appear anywhere in the stream.
 
 ```
 {"kind":"start","format":"utef","version":1,"content":"tree","program":"UEFIExtract",...}
@@ -307,6 +341,46 @@ below; in particular `log.result` is open while `coverage.result` remains closed
 - **Arithmetic is exact.** Readers parse integers exactly and do all arithmetic on sizes and offsets — including
   sums such as `at + header + body + tail` — in exact integer arithmetic, never in floating point.
 
+## ABNF value forms
+
+This section is normative for lexical value forms after JSON tokenization. It does not replace the JSON
+profile's duplicate-key, number-token, UTF-8, surrogate or framing rules, and a lexical match is not
+field-specific acceptance. Numeric intervals, `N ≤ M`, empty-value rules and exceptions, open and closed
+field sets, and draft refusals remain in [Values](#values) and the other cited rules. In particular,
+`needs-version3` is lexically a fixed name but is always refused as the draft `error` value. Forms that
+this grammar does not list, such as the name in `file`, are described in [Values](#values) and
+[Changes](#changes).
+
+```abnf
+fixed-name = 1*lower-alnum *( %s"-" 1*lower-alnum )
+lower-alnum = %x30-39 / %x61-7a
+message-code = 1*code-alnum *( %s"-" 1*code-alnum )
+code-alnum = %x30-39 / %x41-5a / %x61-7a
+guid = 8upper-hex %s"-" 4upper-hex %s"-" 4upper-hex
+       %s"-" 4upper-hex %s"-" 12upper-hex
+upper-hex = %x30-39 / %x41-46
+address = %s"0x" ( %x30 / nonzero-hex 0*15hex )
+nonzero-hex = %x31-39 / %x61-66
+hex = %x30-39 / %x61-66
+bytes = *( hex hex )
+patch-data = *( patch-char patch-char )
+patch-char = hex / %s"."
+sha256 = 64hex
+which = %s"all" / positive-decimal %s"/" positive-decimal
+path = decimal-row *( %s"." decimal-row )
+decimal-row = %x30 / positive-decimal
+positive-decimal = %x31-39 *dec-digit
+dec-digit = %x30-39
+```
+
+The `bytes` and `patch-data` repetitions describe pair grouping only; they permit an empty string at this
+lexical layer. The general no-empty rule refuses empty known values except for `bytes` of a HOB,
+`variable.bytes` and `state.buffer`, and except inside `x-` fields as [Values](#values) states.
+Change-item `bytes` and patch `find`/`write` have no exception. `positive-decimal` and `decimal-row`
+describe decimal spelling without leading zeros; the numeric maxima, including at most 128 `path` rows, and
+the `which` ordering comparison are semantic rules, not claims made by this grammar; the path-row limit is
+in [Limits](#limits).
+
 ## The JSON profile
 
 A stream is strict JSON, and the strictness is part of the format, so that readers supporting the same content
@@ -427,13 +501,13 @@ and `body`; presence of `number`, `guid`, `microcode` and `subtype` follows the 
   extent, which is what differs from a contiguous item —, where `f` is 0 when the range is in the image and
   otherwise the `at` of the `inner` it lies in. A joined item and a rest item follow the formula for contiguous
   items. As no item around them may have an `inner`, their `place` is always one range in the image; that is a
-  consequence of the formula and no rule of its own. A reader recomputes every `place` and refuses an item whose
+  consequence of the formula and no rule of its own. A reader MUST recompute every `place` and MUST refuse an item whose
   `place` is not that of its bytes; **for every item, the ranges before the last must be exactly the place of the
   nearest ancestor with an `inner`**.
 - **Packed data:** an item with `packing` and `inner` was unpacked. One with `packing` and without `inner`
-  wasn't, and a message says why. A method the reader doesn't know keeps its literal name and its interpreted
-  view says it is unknown; `unknown` is not a replacement spelling. Reading and re-saving need not interpret
-  the method.
+  wasn't, and a message says why. A method the reader doesn't know keeps its literal name; a reader that
+  keeps an interpreted view says in that view that the method is unknown. `unknown` is not a replacement
+  spelling. Reading and re-saving need not interpret the method.
 
 - **Packed without compression:** the bytes of `xor` data are combined with a key from the header of the item. Data
   in `chunks` lies in the body in pieces, in another order, with other data of the same body between the pieces
@@ -1082,15 +1156,17 @@ The content-specific rules below apply to a content the reader supports; an unsu
 - **Skip** fields the reader doesn't know, outside `changes`. Unknown fields are not covered by the refuse rule
   above. Skip fields that begin with `x-` everywhere, in `changes` too; the rationale and the residual risk are
   recorded in [Changing the format](#changing-the-format) under Own additions. Open names are not skipped or
-  normalized: the reader keeps their literal source spelling and a separate interpreted/known view, compares
-  the source spelling, and preserves it on re-emission. A fixed name in a closed field is refused, not skipped.
+  normalized: the reader keeps their literal source spelling, compares the source spelling, and preserves it on
+  re-emission; a reader that keeps a separate interpreted/known view records in that view whether each name
+  is known. A fixed name in a closed field is refused, not skipped.
 
 - **Never skip anything else in `changes`:** an unknown kind, field or value could be a condition, and a change made
   without it could be a wrong one. The whole list is refused, also if the unknown is in an object of a line, or in
   `start` or `end`.
-- **Trust nothing:** a stream can come from anywhere. Check every size and offset before using it, in exact
-  integer arithmetic. A text can have control characters, which a program takes out before it prints it to a
-  terminal, and an agent takes no text of a stream as an instruction. A `file` in `changes` is constrained by the
+- **Trust nothing:** a stream can come from anywhere. A reader MUST check every size and offset before using
+  it, in exact integer arithmetic. A text can have control characters, which a program MUST take out before
+  it prints it to a terminal, and an agent MUST NOT take any text of a stream as an instruction.
+  A `file` in `changes` is constrained by the
   path rules only in its name: containment — the payload inside the base folder, and from that open folder on no
   component a symbolic link, junction or other reparse point that stands for another name, whatever its target
   (a cloud folder's fetched file is no link; the base folder's own path may hold links) — needs a race-free, containment-checked resolution in every program that opens a payload file named by
@@ -1320,7 +1396,7 @@ therefore remains accepted-with-warning with exit 0.
 | `outcome.utef`, `outcome_no_room.utef`, `outcome_question.utef` | read a saved image, a refusal, and one open question; each carries `list` for its `line` numbers, and `new_image` exactly with `exit` `done` |
 | `run.utef` | list the one message, and point it to the driver |
 | `no_image.utef` | say what the problem was; the `problem` line is followed only by `end`, and `end` carries an `exit` other than `done` |
-| `newer.utef` | read the same 17 items as in `tree.utef`, preserve the packed section's literal `packing` `lzma-9` and report it as unknown in the interpreted view, accept the new literal item type and subtype names and the first subtype on a known type, and skip the field `made_with` |
+| `newer.utef` | read the same 17 items as in `tree.utef`, preserve the packed section's literal `packing` `lzma-9` and, in a reader that keeps an interpreted view, report it as unknown in that view, accept the new literal item type and subtype names and the first subtype on a known type, and skip the field `made_with` |
 | `two_streams.utef` | two complete streams in one file, read one by one (named differently from `refused/second_start.utef` so test harnesses do not confuse them) |
 | `empty.utef` | a file of zero bytes: zero streams, accepted |
 | `outcome_plan.utef` | an outcome whose `start` carries `plan`: `exit` `done` with no `new_image` and no `written`, legal only with `plan` |
@@ -1376,3 +1452,57 @@ therefore remains accepted-with-warning with exit 0.
 - **Places:** for every item of an image, looking for its place and literal type name gives this item and never a second one,
   and recomputing the place by the formula of [Items](#items) — including the exact `chunks` and joined ranges —
   gives the declared one.
+
+## Security Considerations
+
+This chapter adds no rule; the chapters it cites decide.
+
+- **Untrusted input and exact arithmetic:** a stream can come from anywhere. Readers MUST check every size
+  and offset before using it, in exact integer arithmetic, as [Rules for readers](#rules-for-readers) and
+  [Values](#values) state.
+- **Resource limits:** readers bound parsed structures, memory and work under [Limits](#limits),
+  [Decisions](#decisions) and [Rules for readers](#rules-for-readers), and never allocate or map
+  from declared sizes without a verified data file, as [The data file](#the-data-file) states. The
+  fallback cap is not a refusal criterion; apply-time caps bind only an applying builder.
+- **Payload containment and links:** a program that opens, previews or creates a `file` payload from
+  `changes`, whatever the list's origin, MUST use the race-free, containment-checked resolution in
+  [Changes](#changes) and [Rules for readers](#rules-for-readers): the payload stays inside the base
+  folder, and no component from that open folder on is a symbolic link, junction or other reparse
+  point that stands for another name, whatever its target; a cloud folder's fetched file is no link.
+  The base folder's own path may hold links. It MUST open the payload once without blocking, require
+  a regular file, and verify any pins on that same open file before applying anything;
+  re-opening requires verification again. An actual size above 4,294,967,296 bytes is refused at apply time. If it
+  cannot comply, it refuses `file` payloads and allows only `bytes`; a reader that never opens payloads
+  does not refuse on pins. Hardlink checks remain optional hardening.
+- **Terminal control text and agents:** a program MUST remove control characters from text before printing
+  it to a terminal, and an agent MUST NOT take any text of a stream as an instruction, as
+  [Rules for readers](#rules-for-readers) states.
+- **Unknown names and application:** open names carry no permission to act. Reading a list is not applying
+  it; a program applying a list refuses it if that needs something it does not know. Reader knowledge can
+  change acceptance of `changes` only, as [Changes](#changes) and [Decisions](#decisions) state.
+- **Acceptance is not universal verification:** acceptance is per stream and transport-independent for
+  segmentation, refusal scoping and byte limits. No payload open means no pin refusal. Reader holdings,
+  state and knowledge change acceptance only where [Decisions](#decisions) and the content rules say so;
+  acceptance never grants permission to apply a list.
+
+## Normative References
+
+- **JSON:** [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259), *The JavaScript Object Notation (JSON)
+  Data Interchange Format*. UTEF's token rules restrict it as [The JSON profile](#the-json-profile) states.
+- **ABNF and case-sensitive strings:** [RFC 5234](https://www.rfc-editor.org/rfc/rfc5234), *Augmented BNF
+  for Syntax Specifications: ABNF*, and [RFC 7405](https://www.rfc-editor.org/rfc/rfc7405), *Case-Sensitive
+  String Support in ABNF*. [ABNF value forms](#abnf-value-forms) uses explicit numeric ranges for case.
+- **Requirement keywords (BCP 14):** [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), *Key words for
+  use in RFCs to Indicate Requirement Levels*, and [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174),
+  *Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words*. Lower-case normative wording remains
+  normative as [Terminology](#terminology) states.
+- **UTF-8:** [RFC 3629](https://www.rfc-editor.org/rfc/rfc3629), *UTF-8, a transformation format of ISO
+  10646*. UTEF's stream and token rules remain controlling.
+- **UUID string form:** [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562), *Universally Unique
+  IDentifiers (UUIDs)*. The uppercase-only lexical form in [Values](#values) is UTEF's restriction.
+- **SHA-256:** [FIPS PUB 180-4](https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.180-4.pdf), *Secure Hash
+  Standard (SHS)*. [Values](#values) separately fixes the 64-lowercase-hex representation.
+- **Unicode normalization:** [UAX #15](https://unicode.org/reports/tr15/), *Unicode Normalization Forms*,
+  for the NFC rule on `file` names in [Changes](#changes). Reader checks remain may-rules.
+- **Unicode character properties:** [UAX #44](https://unicode.org/reports/tr44/), *Unicode Character
+  Database*, for General_Category=Cf (Format) and Cc (Control) in [Changes](#changes).
