@@ -1,0 +1,3 @@
+# Readers are tested with the very bytes of the examples
+* text=auto eol=lf
+examples/** -text
