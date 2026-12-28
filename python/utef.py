@@ -582,15 +582,16 @@ class Reader:
             defs = json.load(file)['$defs']
         self._shapes = {is_strict: Shapes(defs, is_strict) for is_strict in (False, True)}
 
-    def read(self, file, data_name=None):
+    def read(self, file, data_name=None, has_folder=True):
         """([a Stream for each one in a binary file], why something behind the last one was not read, or ''). data_name
-        is the path of the data file"""
+        is the path of the data file. A pipe has no folder, so nothing in it can name a file"""
         streams, lines, first, size, count, why, has_data = [], None, 0, 0, 0, None, False
         for place, (row, is_framed, row_size) in enumerate(_rows(file), 1):
             line, wrong = {}, None
             if is_framed:
                 try:
                     line = parse(row)
+                    need(has_folder or line['kind'] != 'change' or 'file' not in line, 'it names a file, and has no folder')
                 except Refused as error:
                     wrong = 'line %d: %s' % (place, error)
             kind = line.get('kind')  # A line that is refused has none, as it can't be trusted to say what it is

@@ -60,14 +60,27 @@ func run(words []string, out, errs io.Writer) int {
 	return exitAccepted
 }
 
+// once is an option that can't be there twice.
+type once struct{ value *string }
+
+func (o once) String() string { return "" }
+
+func (o once) Set(value string) error {
+	if *o.value != "" {
+		return errors.New("it is there twice")
+	}
+	*o.value = value
+	return nil
+}
+
 func parse(words []string) (arguments, error) {
 	var args arguments
 	flags := flag.NewFlagSet("utef-check", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	flags.StringVar(&args.data, "data", "", "")
-	flags.StringVar(&args.tree, "tree", "", "")
-	flags.StringVar(&args.image, "image", "", "")
-	flags.StringVar(&args.list, "list", "", "")
+	flags.Var(once{&args.data}, "data", "")
+	flags.Var(once{&args.tree}, "tree", "")
+	flags.Var(once{&args.image}, "image", "")
+	flags.Var(once{&args.list}, "list", "")
 	flags.BoolVar(&args.noImage, "no-image", false, "")
 	flags.BoolVar(&args.many, "many", false, "")
 	if err := flags.Parse(words); err != nil {

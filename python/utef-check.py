@@ -4,10 +4,19 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import utef  # noqa: E402  It lies beside this file, where python3 -I doesn't look
+
+
+class Once(argparse.Action):
+    """An option that can't be there twice"""
+    def __call__(self, parser, options, value, name=None):
+        if getattr(options, self.dest) is not None:
+            parser.error('%s is there twice' % name)
+        setattr(options, self.dest, value)
 
 
 def held(options):
@@ -35,7 +44,8 @@ def held(options):
 def answer(reader, name, data_name):
     """Writes the lines about a file. Returns whether all its streams were accepted"""
     with open(name, 'rb') as file:
-        streams, behind = reader.read(file, data_name or name + '.data')
+        is_file = stat.S_ISREG(os.fstat(file.fileno()).st_mode)
+        streams, behind = reader.read(file, data_name or name + '.data', is_file)
     for stream in streams:
         said = {'accepted': stream.accepted}
         if stream.accepted:
@@ -56,7 +66,7 @@ def main():
     parser = argparse.ArgumentParser(prog='utef-check', description=__doc__, allow_abbrev=False)
     parser.add_argument('stream')
     for name in ('--data', '--tree', '--image', '--list'):
-        parser.add_argument(name)
+        parser.add_argument(name, action=Once)
     parser.add_argument('--no-image', action='store_true')
     parser.add_argument('--many', action='store_true')
     options = parser.parse_args()
@@ -67,11 +77,11 @@ def main():
         if not options.many:
             return 0 if answer(reader, options.stream, options.data) else 1
         with open(options.stream, encoding='utf-8') as file:
-            names = file.read().split('\n')
-        for name in filter(None, names):
+            names = file.read()
+        for name in names.removesuffix('\n').split('\n') if names else ():
             try:
                 answer(reader, name, options.data)
-            except OSError as error:  # Of this file only
+            except (OSError, ValueError) as error:  # Of this file only, or of its name
                 print(error, file=sys.stderr)
             print()
         return 0
