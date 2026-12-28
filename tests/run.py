@@ -2,6 +2,7 @@
 """Asks the implementations what they say about the examples: python3 -I tests/run.py [IMPLEMENTATION...]
 
 Each has a line in COMMANDS. One that is not built is left out, unless it is named. Exits with 1 if one is wrong.
+A program can also end in .exe, and lie in a folder Release or Debug, as some build systems do it.
 Beside the examples it asks about streams that the scripts in MAKERS make in a temporary folder, and commands.py asks
 what the command does with its arguments and files. Where there is /dev/stdin, the streams come through a pipe too."""
 import concurrent.futures
@@ -55,14 +56,21 @@ def made(folder, vectors):
     return {path: entry for maker in MAKERS for path, entry in maker.write(folder, EXAMPLES, vectors).items()}
 
 
+def built(name):
+    """The path of what an implementation runs, or None. If it is there in several forms, the newest one counts"""
+    folder, file = os.path.split(os.path.join(ROOT, COMMANDS[name][-1]))
+    places = (os.path.join(folder, kind, file + end) for kind in ('', 'Release', 'Debug') for end in ('', '.exe'))
+    return max(filter(os.path.isfile, places), key=os.path.getmtime, default=None)
+
+
 def command_of(name):
     """The words that start an implementation. Exits if there is none"""
     if name not in COMMANDS:
         sys.exit('There is no implementation %s, only %s' % (name, ', '.join(COMMANDS)))
     *before, file = COMMANDS[name]
-    if not os.path.exists(os.path.join(ROOT, file)):
+    if not built(name):
         sys.exit('%s is not built: %s is missing' % (name, file))
-    return [*before, os.path.join(ROOT, file)]
+    return [*before, built(name)]
 
 
 def options_of(vector):
@@ -166,8 +174,7 @@ def main():
         vectors = json.load(f)
     faults = ['%s is not in both examples/ and vectors.json' % name for name in sorted(files() ^ set(vectors))]
     faults += ['%s is in the table of the text, and not in examples/' % name for name in missing_names()]
-    asked = sys.argv[1:] or [name for name, command in COMMANDS.items()
-                             if os.path.exists(os.path.join(ROOT, command[-1]))]
+    asked = sys.argv[1:] or [name for name in COMMANDS if built(name)]
     with tempfile.TemporaryDirectory() as folder:
         vectors.update(made(folder, vectors))
         for name in asked:

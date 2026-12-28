@@ -4,3 +4,4 @@ __pycache__/
 /cpp/build/
 /rust/target/
 /go/utef-check
+/go/utef-check.exe
