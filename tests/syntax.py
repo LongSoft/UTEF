@@ -79,6 +79,7 @@ LINES = [
     b'{}', b'{ }', b'{,}', b'{"kind"}', b'{"kind":}', b'{"kind":"message"}}', b'{{"kind":"message"}', b'{"a":1}{"b":2}',
     b'{"a":1},{"b":2}', b'{"a":1}]}', b'{[1]}', b'{"kind":"end","exit":"done","exit_code":0,}', b'{kind:"message"}',
     b'{"}',
+    b'{"\xc2}', b'{"\xe0}', b'{"\xf0\x9f}',  # The line ends in the middle of a character
     b'{\x00}', b'{\xff}', b'{"kind":null}', b'{"kind":["message"]}', b'{"kind":{"message":1}}', b'{"kind":1}',
     b'{"kind":true}',
     b'{"kind":""}', b'{"Kind":"message"}', b'{"kind":"Message"}', b'{"kind":"message "}']

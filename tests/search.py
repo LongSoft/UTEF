@@ -138,6 +138,11 @@ def pointers_of(lines):
             if at <= end <= IMAGE_SIZE:
                 yield {'place': [*before, {'at': at, 'size': end - at}], 'type': 'padding'}
     yield {'place': [{'at': 5, 'size': 9}, {'at': 0, 'size': 4}, {'at': 0, 'size': 4}], 'type': 'padding'}
+    for line in lines:  # Something in a range that is nearly that of the item, and so in no data of its own
+        at, size = last(line)['at'], last(line)['size']
+        for near in ((at, size - 1), (at + 1, size - 1)) if size else ():
+            yield {'place': [*line['place'][:-1], dict(zip(('at', 'size'), near)), {'at': 0, 'size': 1}],
+                   'type': 'padding'}
 
 
 def fitting(lines, wanted):
@@ -220,6 +225,7 @@ def write(folder, _examples, _):
             for content, inside, *more in streams:
                 start = {'kind': 'start', 'format': 'utef', 'version': 1, 'content': content, 'program': name,
                          'program_version': '1', 'image': image, **(more[0] if more else {})}
+                start = {name: value for name, value in start.items() if value is not None}
                 stop = {} if content == 'changes' else {'exit': 'done', 'exit_code': 0}
                 stop.update({'new_image': image} if content == 'outcome' else {})
                 file.writelines(json.dumps(line, separators=(',', ':')) + '\n'
@@ -249,6 +255,9 @@ def write(folder, _examples, _):
                    ('outcome', [several, question, *others], {'list': {'form': 'text'}}), ('run', [module])],
         [says('findings', [[path] for path in paths]), says('outcome', [paths[:100], paths[-100:]]),
          says('run', [paths[:1]])], tree=tree)
+    behind = {'place': [{'at': IMAGE_SIZE, 'size': 1}], 'type': 'padding'}
+    put('places_nowhere', [('findings', [dict(message, item=behind)], start) for start in ({}, {'image': None})],
+        [{'accepted': False}] * 2, tree=tree)
     changes = list(changes_of(lines))
     right = [(change, means) for change, means in changes if means is not None]
     wrong = [change for change, means in changes if means is None]

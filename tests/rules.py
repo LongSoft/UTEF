@@ -9,6 +9,18 @@ GONE = object()  # Takes a field away
 ITEM = {'place': [{'at': 0, 'size': 4}], 'type': 'padding'}
 LAST = {'type': 'padding', 'subtype': 'data', 'at': 3696, 'body': 300}  # An item behind all in the volume
 
+def meeting(first, second):
+    """Two items next to each other, with an empty one at the end of the first and one at the start of the second. The
+    empty ones have the same place and other types, and get these fields"""
+    return (('0.0.5', dict(LAST, body=10)), ('0.0.5.0', dict({'type': 'free-space', 'at': 3706}, **first)),
+            ('0.0.6', dict(LAST, at=3706, body=10)),
+            ('0.0.6.0', dict({'type': 'padding', 'subtype': 'data', 'at': 3706}, **second)))
+
+
+def unpacked(at):
+    return {'packing': 'unknown', 'inner': {'at': at, 'size': 1}}
+
+
 # Changes of tree_joined.utef: what it is about, and for the path of an item the fields that become others. The joined
 # file is 0.0.3, its rest 0.0.4, and the only item with packed data 0.0.0.0
 IS_RIGHT = [
@@ -18,6 +30,9 @@ IS_RIGHT = [
     ('an empty item behind the last one', {'0.0.4': {}}, ('0.0.5', {'type': 'padding', 'subtype': 'data', 'at': 4096})),
     ('two empty items in one another', {}, ('0.0.5', {'type': 'padding', 'subtype': 'data', 'at': 4096}),
      ('0.0.5.0', {'type': 'free-space', 'at': 4096})),
+    ('two empty items at one place', {}, *meeting({}, {})),
+    ('two empty items at one place, the first with data', {}, *meeting(unpacked(8316), {})),
+    ('two empty items at one place, the second with data', {}, *meeting({}, unpacked(8316))),
     ('an empty rest', {'0.0.3': {'inner': {'at': 8196, 'size': 64}}, '0.0.4': {'body': 0}}),
     ('ranges that touch', {'0.0.3.0': {'image_ranges': [{'at': 0, 'size': 4}, {'at': 4, 'size': 4092}]}}),
     ('an empty range at the end', {'0.0.3.0': {'image_ranges': [{'at': 4096, 'size': 0}]}}),
@@ -70,6 +85,7 @@ IS_WRONG = [
     ('a gap in front of the data', {'0.0.0.0': {'inner': {'at': 4097, 'size': 4099}}}),
     ('data over the data behind it', {'0.0.0.0': {'inner': {'at': 4096, 'size': 4101}}}),
     ('data beyond the limit', {'0.0.3': {'inner': {'at': 8196, 'size': 2 ** 32}}}),
+    ('two items with data at one place', {}, *meeting(unpacked(8316), unpacked(8317))),
     ('data at the limit of numbers', {'0.0.3': {'inner': {'at': MOST, 'size': MOST}}}),
     # Data that goes on at another place
     ('joined data that is smaller than the item', {'0.0.3': {'inner': {'at': 8196, 'size': 63}}}),
