@@ -39,7 +39,7 @@ TAKEN = [
 REFUSED = [
     # Numbers
     b'-1', b'-0', b'+1', b'1.0', b'1.', b'.5', b'1e2', b'1E2', b'1e+2', b'1e-2', b'00', b'01', b'9007199254740992',
-    b'18446744073709551616', b'1' + b'0' * 400, b'0x1', b'1_000', b'1a', b'--1', b'-',
+    b'18446744073709551616', b'1' + b'0' * 400, b'0x1', b'1_000', b'1a', b'1\x00', b'--1', b'-',
     # Words
     b'NaN', b'Infinity', b'-Infinity', b'undefined', b'tru', b'truee', b'True', b'TRUE', b'nul', b'Null', b'fals',
     # Strings

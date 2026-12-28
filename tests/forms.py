@@ -118,7 +118,7 @@ TEXT_ONLY = {'file-name': [value for value in WRONG if type(value) is str and NO
 RIGHT = {'text': ['\0', '\u2028', '\U0001f600' * 65536, 'x' * 65536], 'count': [1, MOST], 'number': [0, MOST],
          'hex': ['0x0', '0x' + 'f' * 16], 'digits': ['..', '.0', '0.', '00' * 4096], 'bytes': ['00', 'ff' * 65536],
          'which': ['all', '1/1', '9/%d' % MOST],
-         'file-name': ['a', 'a b', 'a.b', '.a', '..a', ' a', 'COM', 'COM0', 'com10', 'NULL', 'xCON', 'com⁴', 'COM£',
+         'file-name': ['a', 'a b', 'a.b', '.a', '..a', ' a', 'COM', 'COM0', 'com10', 'coma', 'NULL', 'xCON', 'com⁴', 'COM£',
                        '~',
                        '%00', 'a/' * 2047 + 'ab', 'a' * 255, 'é' * 127, 'a\u2028b', 'a\xa0', '¹', '日本.bin']}
 

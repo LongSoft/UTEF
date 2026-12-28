@@ -286,6 +286,39 @@ static void test_order_of_lines(void)
     doc_free(&d);
 }
 
+/* What the library tells about an item, also about one with names that this version of it doesn't know */
+static void test_items(void)
+{
+    doc d = {NULL, 0, 0};
+    utef_tree *tree;
+    good_tree(&d);
+    item(&d, "0.0.2", "file\",\"subtype\":\"later\",\"number\":240,\"x-\":\"", 87, 4, 6, "87+10", "");
+    item(&d, "0.0.2.0", SECTION("2"), 91, 4, 2, "91+6", ",\"packing\":\"later\",\"inner\":{\"at\":140,\"size\":4}");
+    item(&d, "0.1", "amd-microcode\",\"microcode\":\"0xa210", 100, 0, 0, "100+0", "");
+    end(&d, "done");
+    tree = tree_of(&d);
+    CHECK(tree != NULL);
+    if (tree != NULL) {
+        const utef_item volume = utef_tree_item(tree, 1), file = utef_tree_item(tree, 2);
+        const utef_item packed = utef_tree_item(tree, 4), later = utef_tree_item(tree, 6);
+        const utef_item inside = utef_tree_item(tree, 7), microcode = utef_tree_item(tree, 8);
+        CHECK(utef_tree_count(tree) == 9);
+        CHECK(volume.number == -1 && volume.child_count == 3 && volume.parent == 0 && !volume.has_inner);
+        CHECK(volume.subtype != NULL && strcmp(volume.subtype, "ffs2") == 0 && volume.packing == NULL);
+        CHECK(file.number == 1 && file.has_guid && file.alignment == 2 && file.row == 0 && file.microcode == 0);
+        CHECK(packed.packing != NULL && strcmp(packed.packing, "lzma") == 0);
+        CHECK(packed.has_inner && packed.inner.at == 100 && packed.inner.size == 40);
+        CHECK(strcmp(later.type, "file") == 0 && later.number == 240 && !later.has_guid && later.row == 2);
+        CHECK(later.subtype != NULL && strcmp(later.subtype, "unknown") == 0);
+        CHECK(inside.packing != NULL && strcmp(inside.packing, "unknown") == 0);
+        CHECK(microcode.subtype == NULL && microcode.microcode == 0xa210 && microcode.number == -1);
+        CHECK(utef_tree_child(tree, 1, 2) == 6 && utef_tree_child(tree, 1, 3) == UTEF_NONE);
+        CHECK(utef_tree_child(tree, 9, 0) == UTEF_NONE);
+    }
+    utef_tree_free(tree);
+    doc_free(&d);
+}
+
 void test_trees(void)
 {
     test_places();
@@ -294,6 +327,7 @@ void test_trees(void)
     test_roots();
     test_types();
     test_order_of_lines();
+    test_items();
 }
 
 /* Items in two parts. A volume from 10 to 30 goes on from 60 to 80, and has two files of 15 and 20 bytes in it, the

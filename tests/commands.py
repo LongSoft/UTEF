@@ -114,6 +114,14 @@ def check(command, examples):
             expect([*words, findings], 0, ['findings'])
         # Without an image nobody can tell if the tree is the right one
         expect(['--no-image', '--tree', 'whole.utef', findings], 1, ['no'])
+        # Only with both it can tell if the item of a change is there
+        write('lost.utef', dump(
+            {'kind': 'start', 'format': 'utef', 'version': 1, 'content': 'changes', 'image': first['image']},
+            {'kind': 'change', 'do': 'keep', 'item': {'type': 'file', 'place': [{'at': 1, 'size': 1}]}},
+            {'kind': 'end'}))
+        for words in ([], ['--image', 'image'], ['--no-image'], ['--no-image', '--tree', 'whole.utef']):
+            expect([*words, 'lost.utef'], 0, ['changes'])
+        expect(['--tree', 'whole.utef', 'lost.utef'], 1, ['no'])
         expect(['--image', 'no-image', findings], 1, ['no'])
         expect(['--image', 'no-image', '--tree', 'whole.utef', findings], 2, [])
         # The list that an outcome answers: its hash counts only for a reader that holds it, and only if it is there
