@@ -35,3 +35,6 @@ may come out on the standard output.
 
 `vectors.json` has an entry for each file in `examples/`, with the arguments it needs and the lines that have to come
 out, without the reasons. `run.py` compares, and fails if a file has no entry or an entry has no file.
+
+`compare.py FIRST SECOND` alters the examples at random and shows where two implementations differ. Each difference is a
+fault of one of them, or of the text. It is quick only if both have `--many`.

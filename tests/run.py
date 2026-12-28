@@ -23,13 +23,34 @@ def files():
     return {name for name in found if name.endswith('.utef')}
 
 
-def wrong(command, name, vector):
-    """What is wrong with the answer about this file, or '' if nothing is"""
+def command_of(name):
+    """The words that start an implementation. Exits if there is none"""
+    if name not in COMMANDS:
+        sys.exit('There is no implementation %s, only %s' % (name, ', '.join(COMMANDS)))
+    *before, file = COMMANDS[name]
+    if not os.path.exists(os.path.join(ROOT, file)):
+        sys.exit('%s is not built: %s is missing' % (name, file))
+    return [*before, os.path.join(ROOT, file)]
+
+
+def options_of(vector):
+    """The options that an entry of vectors.json asks for"""
     options = [word for option in ('data', 'tree', 'image', 'list') if option in vector
                for word in ('--' + option, os.path.join(EXAMPLES, vector[option]))]
-    options += ['--no-image'] if vector.get('no-image') else []
+    return options + (['--no-image'] if vector.get('no-image') else [])
+
+
+def short(said):
+    """An answer without the texts, in which implementations can differ"""
+    return [{'behind': True} if 'behind' in line else {field: line[field] for field in line if field != 'reason'}
+            for line in said]
+
+
+def wrong(command, name, vector):
+    """What is wrong with the answer about this file, or '' if nothing is"""
     try:
-        done = subprocess.run([*command, *options, os.path.join(EXAMPLES, name)], capture_output=True, timeout=SECONDS)
+        done = subprocess.run([*command, *options_of(vector), os.path.join(EXAMPLES, name)], capture_output=True,
+                              timeout=SECONDS)
         said = [json.loads(line) for line in done.stdout.decode('utf-8').splitlines()]
     except subprocess.TimeoutExpired:
         return 'it takes more than %d seconds' % SECONDS
@@ -39,9 +60,7 @@ def wrong(command, name, vector):
         return 'the exit code is %d: %s' % (done.returncode, done.stderr.decode('utf-8', 'replace').strip()[-200:])
     if any(type(line) is not dict or set(line) - KNOWN for line in said):
         return 'it has a line or a field that is not in tests/README.md'
-    short = [{'behind': True} if 'behind' in line else {field: line[field] for field in line if field != 'reason'}
-             for line in said]
-    if short != vector['says']:
+    if short(said) != vector['says']:
         return 'it says %s and not %s' % (json.dumps(said)[:300], json.dumps(vector['says']))
     is_good = all(line.get('accepted', True) for line in said)
     return '' if done.returncode == (not is_good) else 'the exit code is %d' % done.returncode
@@ -54,11 +73,7 @@ def main():
     names = sys.argv[1:] or [name for name, command in COMMANDS.items()
                              if os.path.exists(os.path.join(ROOT, command[-1]))]
     for name in names:
-        if name not in COMMANDS:
-            sys.exit('There is no implementation %s, only %s' % (name, ', '.join(COMMANDS)))
-        command = [os.path.join(ROOT, word) if word == COMMANDS[name][-1] else word for word in COMMANDS[name]]
-        if not os.path.exists(command[-1]):
-            sys.exit('%s is not built: %s is missing' % (name, os.path.relpath(command[-1], ROOT)))
+        command = command_of(name)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             answers = list(pool.map(lambda one: wrong(command, *one), vectors.items()))
         bad = [(file, answer) for file, answer in zip(vectors, answers) if answer]
