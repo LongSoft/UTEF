@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// The kinds of lines with their fields. What depends on other fields or lines is checked where the lines are read.
+// The kinds of lines with their fields. What depends on other fields or lines is checked where the lines are read. A
+// field with "fixedName" also takes names that nobody here knows, and one with "oneOf" refuses them.
 import * as forms from './forms.ts';
 import * as names from './names.ts';
 import { fileFacts, itemType, place, pointer, range } from './objects.ts';
@@ -59,15 +60,15 @@ export const outcomeLines = {
   }),
   resolved: line({ line: need(whole(1)), items: need(pointers) }),
   refusal: line({
-    reason: need(oneOf(names.REFUSAL_REASONS)), error: may(oneOf(names.BUILD_ERRORS)), missing: may(whole()),
+    reason: need(fixedName), error: may(fixedName), missing: may(whole()),
     tried: may(remarkOnItem), in_the_way: may(remarkOnItem), ways_out: may(text),
   }),
   question: line({
-    risk: need(oneOf(names.RISKS)), text: need(text), allowed: need(flag), items: may(listOf(remarkOnItem)),
+    risk: need(fixedName), text: need(text), allowed: need(flag), items: may(listOf(remarkOnItem)),
   }),
   note: line({ text: need(text), item: may(pointer) }),
   log: line({
-    result: need(oneOf(names.LOG_RESULTS)), text: need(text), item: may(pointer), causes: may(pointers),
+    result: need(fixedName), text: need(text), item: may(pointer), causes: may(pointers),
     written: may(listOf(range)), packed_size: may(whole(1)),
   }),
 };
@@ -80,7 +81,7 @@ export const runLines = {
   }),
   call: line({
     module: need(id), what: need(oneOf(names.CALLS)), guid: may(guid), number: may(whole()),
-    ending: need(oneOf(names.ENDINGS)), status: may(address), status_name: may(fixedName), address: may(address),
+    ending: need(fixedName), status: may(address), status_name: may(fixedName), address: may(address),
     reason: may(text),
   }),
   interface: line({
@@ -92,7 +93,7 @@ export const runLines = {
     bytes: may(bytesOrNone),
   }),
   handler: line({
-    module: need(id), how: need(oneOf(names.HANDLER_KINDS)), guid: may(guid), number: may(whole()),
+    module: need(id), how: need(fixedName), guid: may(guid), number: may(whole()),
     function: need(address),
   }),
   access: line({

@@ -9,7 +9,7 @@ constexpr Rule ITEM[] = {
     {Key::Kind, Form::Name, NEEDED, List::Kind},
     {Key::Path, Form::Path, NEEDED},
     {Key::Place, Form::Ranges, NEEDED},
-    {Key::Type, Form::Name, NEEDED, List::Type},
+    {Key::Type, Form::OpenName, NEEDED, List::Type},
     {Key::Subtype, Form::AnyName, OPTIONAL},
     {Key::Number, Form::Byte, OPTIONAL},
     {Key::Guid, Form::Guid, OPTIONAL},
@@ -34,17 +34,21 @@ constexpr Rule ITEM[] = {
 
 bool Stream::check_fields_of_item() {
     const TypeFacts facts = facts_of(fields_.name<Type>(Key::Type));
-    if (fields_.has(Key::Subtype) != facts.has_subtype) {
-        return fail(facts.has_subtype ? "`subtype` is missing" : "`subtype` is there for a type that has none");
-    }
-    if (fields_.has(Key::Number) != facts.has_number) {
-        return fail(facts.has_number ? "`number` is missing" : "`number` is there for a type that has none");
-    }
-    if (fields_.has(Key::Microcode) != facts.has_microcode) {
-        return fail(facts.has_microcode ? "`microcode` is missing" : "`microcode` is there for a type that has none");
-    }
-    if (fields_.has(Key::Guid) && !facts.has_guid) {
-        return fail("`guid` is there for a type that has none");
+    // Of all other types only the forms count, so that every reader says the same, whatever types it knows
+    if (facts.is_first) {
+        if (facts.has_subtype && !fields_.has(Key::Subtype)) {
+            return fail("`subtype` is missing");
+        }
+        if (fields_.has(Key::Number) != facts.has_number) {
+            return fail(facts.has_number ? "`number` is missing" : "`number` is there for a type that has none");
+        }
+        if (fields_.has(Key::Microcode) != facts.has_microcode) {
+            return fail(facts.has_microcode ? "`microcode` is missing"
+                                            : "`microcode` is there for a type that has none");
+        }
+        if (fields_.has(Key::Guid) && !facts.has_guid) {
+            return fail("`guid` is there for a type that has none");
+        }
     }
     return !fields_.has(Key::Guid) || !fields_.has(Key::Name) || fail("`name` is there together with `guid`");
 }
@@ -58,25 +62,24 @@ bool Stream::check_item(const json::Document& line) {
     }
     NewItem added;
     Item& item = added.item;
-    item.type = fields_.name<Type>(Key::Type);
-    if (fields_.has(Key::Subtype)) {
-        const NameList names = names_of(facts_of(item.type).subtypes);
-        const std::size_t found = find_name(names, fields_.text(Key::Subtype));
-        item.subtype = static_cast<std::uint16_t>(found == NO_NAME ? find_name(names, literal("unknown")) : found);
-    }
+    const auto text_or_none = [this](Key key) { return fields_.has(key) ? fields_.text(key) : View<char>(); };
+    added.type = fields_.text(Key::Type);
+    added.subtype = text_or_none(Key::Subtype);
+    added.packing = text_or_none(Key::Packing);
     const auto number_or_0 = [this](Key key) { return fields_.has(key) ? fields_.number(key) : 0; };
+    item.has_number = fields_.has(Key::Number);
     item.number = static_cast<std::uint8_t>(number_or_0(Key::Number));
     item.at = fields_.number(Key::At);
     item.header = fields_.number(Key::Header);
     item.body = fields_.number(Key::Body);
     item.tail = number_or_0(Key::Tail);
     item.alignment = number_or_0(Key::Alignment);
-    item.is_packed = fields_.has(Key::Packing);
     item.has_guid = fields_.has(Key::Guid);
     if (item.has_guid) {
         item.guid = guid_of(fields_.text(Key::Guid));
     }
-    if (fields_.has(Key::Microcode)) {
+    item.has_microcode = fields_.has(Key::Microcode);
+    if (item.has_microcode) {
         parse_address(fields_.text(Key::Microcode), item.microcode);
     }
     item.has_inner = fields_.has(Key::Inner);

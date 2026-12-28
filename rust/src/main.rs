@@ -188,7 +188,7 @@ fn check_file(
 
 fn write_verdict(verdict: &Verdict, held: &Held, out: &mut impl Write) -> io::Result<()> {
     match verdict {
-        Verdict::Accepted { content, tree, found } => {
+        Verdict::Accepted { content, tree, found, .. } => {
             write!(out, "{{\"accepted\":true,\"content\":\"{}\"", content.name())?;
             if let Some(tree) = tree {
                 write!(out, ",\"items\":{}", tree.items().len())?;

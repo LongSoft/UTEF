@@ -48,7 +48,11 @@ void look_for_each(const Finder& finder) {
     const Tree& tree = finder.tree();
     for (std::size_t i = 0; i < tree.size(); ++i) {
         Pointing own;
-        own.type = tree[static_cast<ItemIndex>(i)].type;
+        const Item& item = tree[static_cast<ItemIndex>(i)];
+        own.type = string_of(tree.name(item.type_name));
+        require(is_fixed_name(view_of(own.type)) && type_of(view_of(own.type)) == item.type);
+        require(tree.name(item.packing_name).empty() != item.is_packed());
+        require(!item.knows_subtype || is_fixed_name(tree.name(item.subtype_name)));
         for (ItemIndex at = static_cast<ItemIndex>(i); at != NO_ITEM; at = tree[at].space) {
             own.place.insert(own.place.begin(), tree.last_range(at));
         }

@@ -26,6 +26,8 @@ WARNINGS = -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes
 NULLS := $(call takes,$(CC),-Wnullability-completeness) $(call takes,$(CC),-Wnullable-to-nonnull-conversion)
 FLAGS = -std=c99 $(WARNINGS) $(NULLS) $(CFLAGS)
 SANITIZERS = -fsanitize=address,undefined -fno-sanitize-recover=undefined
+# GCC's sanitizer gets far too slow if it also looks for the use of a variable whose function has returned
+CALM := $(shell $(CC) -dM -E -x c /dev/null | grep -q __clang__ || echo ASAN_OPTIONS=detect_stack_use_after_return=0)
 
 LIBRARY = $(wildcard src/*.c)
 COMMAND = $(wildcard check/*.c)
@@ -73,8 +75,8 @@ test-all: test $(BUILD)/plain/test $(BUILD)/plain/utef-check $(BUILD)/sanitized/
 		check-cpp
 	$(BUILD)/plain/test
 	$(PYTHON) -I ../tests/commands.py $(BUILD)/plain/utef-check
-	$(BUILD)/sanitized/test
-	$(PYTHON) -I ../tests/commands.py $(BUILD)/sanitized/utef-check
+	$(CALM) $(BUILD)/sanitized/test
+	$(CALM) $(PYTHON) -I ../tests/commands.py $(BUILD)/sanitized/utef-check
 
 check-names:
 	$(PYTHON) -I make_names.py --check $(SCHEMA) src

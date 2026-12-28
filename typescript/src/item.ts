@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: BSD-2-Clause
+import { Known } from './known.ts';
 import type { ItemLine } from './lines.ts';
-import { PACKINGS, SUBTYPES, TYPES_WITH_GUID, TYPES_WITH_MICROCODE, TYPES_WITH_NUMBER } from './names.ts';
-import type { ItemType, Range } from './objects.ts';
+import { FIRST_TYPES, FIRST_TYPES_WITH_SUBTYPE, PACKINGS, SUBTYPES, TYPES } from './names.ts';
+import type { Range } from './objects.ts';
 import { refuse } from './refusal.ts';
 
-const subtypes = new Map<ItemType, ReadonlySet<string>>(SUBTYPES.map(([type, names]) => [type, new Set(names)]));
-const packings: ReadonlySet<string> = new Set(PACKINGS);
-const withNumber: ReadonlySet<ItemType> = new Set(TYPES_WITH_NUMBER);
-const withGuid: ReadonlySet<ItemType> = new Set(TYPES_WITH_GUID);
-const withMicrocode: ReadonlySet<ItemType> = new Set(TYPES_WITH_MICROCODE);
+/** The types that this reader knows */
+export const types = new Known(TYPES);
+const subtypes = new Map<string, Known>(SUBTYPES.map(([type, names]) => [type, new Known(names)]));
+const packings = new Known(PACKINGS);
+
+const firstTypes = new Known(FIRST_TYPES);
+const withSubtype = new Known(FIRST_TYPES_WITH_SUBTYPE);
+// These belong to the first types, so they never change either. What a type is stands in other lists, which grow
+const withNumber = new Known(['file', 'section']);
+const withGuid = new Known(['file', 'section', 'volume']);
+const withMicrocode = new Known(['intel-microcode', 'amd-microcode']);
 
 /** An item of a tree */
 export class Item {
@@ -19,8 +26,8 @@ export class Item {
   readonly row: number;
   /** The items in it, in the order of their rows and offsets */
   readonly children: Item[] = [];
-  readonly type: ItemType;
-  /** "unknown" also stands for a name that this version doesn't know */
+  /** This and the two names below are as the stream has them, also if this reader doesn't know them */
+  readonly type: string;
   readonly subtype: string | undefined;
   readonly number: number | undefined;
   readonly guid: string | undefined;
@@ -34,7 +41,7 @@ export class Item {
   readonly alignment: number;
   /** Where the items in it lie in the data file, if that isn't its body */
   readonly inner: Range | undefined;
-  /** How its body is packed, or "unknown" */
+  /** How its body is packed */
   readonly packing: string | undefined;
   /** The nearest item above it that has an "inner", in which this one lies then. Without one it lies in the image */
   readonly space: Item | undefined;
@@ -49,7 +56,7 @@ export class Item {
     this.parent = parent;
     this.row = parent === undefined ? 0 : parent.children.length;
     this.type = read.type;
-    this.subtype = subtypeOf(read);
+    this.subtype = read.subtype;
     this.number = read.number;
     this.guid = read.guid;
     this.microcode = read.microcode;
@@ -59,7 +66,7 @@ export class Item {
     this.size = size;
     this.alignment = read.alignment ?? 0;
     this.inner = read.inner;
-    this.packing = read.packing === undefined || packings.has(read.packing) ? read.packing : 'unknown';
+    this.packing = read.packing;
     this.space = parent?.inner === undefined ? parent?.space : parent;
     this.offset = read.at - (this.space?.inner?.at ?? 0);
   }
@@ -67,6 +74,18 @@ export class Item {
   /** Whether its data goes on at another place of the image. Its "inner" then holds all of it in one piece */
   get isJoined(): boolean {
     return this.inner !== undefined && this.packing === undefined;
+  }
+
+  /** Which of its names this reader doesn't know, so that nobody here can tell what they mean */
+  get unknownNames(): ('type' | 'subtype' | 'packing')[] {
+    const { type, subtype, packing } = this;
+    const known = types.find(type);
+    const isKnown = {
+      type: known !== undefined,
+      subtype: subtype === undefined || (known !== undefined && subtypes.get(known)?.has(subtype) === true),
+      packing: packing === undefined || packings.has(packing),
+    };
+    return (['type', 'subtype', 'packing'] as const).filter((name) => !isKnown[name]);
   }
 
   /** The rows that lead to it */
@@ -104,20 +123,22 @@ export class Item {
   }
 }
 
-function subtypeOf({ type, subtype }: ItemLine): string | undefined {
-  const known = subtypes.get(type);
-  if ((known === undefined) !== (subtype === undefined)) {
-    refuse(known === undefined ? `an item of the type "${type}" has no subtype` : 'the field "subtype" is missing');
-  }
-  return subtype === undefined || known?.has(subtype) === true ? subtype : 'unknown';
-}
-
 /** Checks the fields that an item can only have, or has to have, because of its type or of another field */
 export function checkFields(read: ItemLine): void {
+  if (firstTypes.has(read.type)) {
+    checkFirstType(read);
+  }
+  if (read.guid !== undefined && read.name !== undefined) {
+    refuse('an item with a GUID has no name');
+  }
+}
+
+/** Only for the first types, as readers that know more or fewer types have to say the same about a tree */
+function checkFirstType(read: ItemLine): void {
   const { type } = read;
-  const checkField = (name: 'number' | 'microcode', types: ReadonlySet<ItemType>): void => {
-    if (types.has(type) !== (read[name] !== undefined)) {
-      refuse(types.has(type) ? `the field "${name}" is missing` : `an item of the type "${type}" has no "${name}"`);
+  const checkField = (name: 'number' | 'microcode', having: Known): void => {
+    if (having.has(type) !== (read[name] !== undefined)) {
+      refuse(having.has(type) ? `the field "${name}" is missing` : `an item of the type "${type}" has no "${name}"`);
     }
   };
   checkField('number', withNumber);
@@ -125,7 +146,7 @@ export function checkFields(read: ItemLine): void {
   if (read.guid !== undefined && !withGuid.has(type)) {
     refuse(`an item of the type "${type}" has no GUID`);
   }
-  if (read.guid !== undefined && read.name !== undefined) {
-    refuse('an item with a GUID has no name');
+  if (read.subtype === undefined && withSubtype.has(type)) {
+    refuse('the field "subtype" is missing');
   }
 }

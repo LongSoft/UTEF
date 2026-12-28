@@ -34,7 +34,7 @@ test('what a line points to lies in the image', async () => {
     about({ ...pointer(), line: 1, path: '0.1' }),
   ], [
     [about(pointer(0, 4097)), /beyond the image/], [about(pointer(4097, 0)), /beyond the image/],
-    [about(pointer(1, 2 ** 53 - 1)), /beyond the image/], [about({ ...pointer(), type: 'rom' }), /"rom" is not known/],
+    [about(pointer(1, 2 ** 53 - 1)), /beyond the image/], [about({ ...pointer(), type: 'ROM' }), /no fixed name/],
     [about({ ...pointer(), guid: 'x' }), /no GUID/], [about({ ...pointer(), path: '0.01' }), /no path/],
     [about({ ...pointer(), path: 1 }), /has to be a string/], [about({ path: '0' }), /is missing/],
     [about({ place: [], type: 'file' }), /can't be empty/], [message({ item: null }), /has to be an object/],
@@ -63,7 +63,7 @@ test('lines of an outcome', async () => {
     [changed(resolved, { items: undefined }), /"items" is/],
     [{ ...resolved, items: [pointer(), pointer(5000)] }, /beyond the image/],
     [{ ...note, line: 1 }, /"line" can't be here/],
-    [{ ...question, risk: 'fire' }, /not known/], [changed(question, { allowed: undefined }), /"allowed" is missing/],
+    [{ ...question, risk: 'Fire' }, /no fixed name/], [changed(question, { allowed: undefined }), /"allowed" is/],
     [{ ...question, allowed: 'yes' }, /true or false/], [{ ...question, allowed: false }, /a question is open/],
     [{ ...question, items: [{ more: 1 }] }, /neither an "item" nor a "text"/],
     [{ ...note, module: 1 }, /can't be here/],
@@ -90,7 +90,8 @@ test('the end of an outcome', async () => {
   ], [
     [open, /no line "refusal"/], [{ ...refusal, reason: 'container' }, /only the reason "build"/],
     [{ ...refusal, error: 'other-size' }, /"missing"/], [changed(refusal, { error: undefined }), /"missing"/],
-    [{ ...refusal, error: 'needs-version3' }, /not known/],
+    [{ ...refusal, error: 'no_room' }, /no fixed name/],
+    [{ kind: 'refusal', reason: 'build', error: 'needs-version3' }, /only a draft had the error/],
     [{ ...refusal, tried: { other: 1 } }, /tried: it has neither/],
     [{ ...refusal, tried: [{ text: 'a' }] }, /has to be an object/],
     [{ ...refusal, tried: { item: pointer(5000) } }, /beyond/],
@@ -230,6 +231,10 @@ test('changes', async () => {
     [{ ...patch, patches: [{ at: 0, write: '00' }] }, /"at" can't be here/], [message(), /can't be in a stream/],
   ]);
   await refused(lines(start('changes', { more: 1 }), { kind: 'end' }), /"more" can't be here/);
+  const long = 'a'.repeat(20_000);
+  await refused(changes({ ...remove({ guid }), [long]: 1 }), /"a{40}\.\.\." can't be here/);
+  await refused(changes(remove({ guid, [long]: 1 })), /item: the field "a{40}\.\.\." can't be here/);
+  await accept(changes({ ...remove({ guid, [`x-${long}`]: 1 }), [`x-${long}`]: 1 }));
   await refused(lines(start('changes', { image: { ...IMAGE, more: 1 } }), { kind: 'end' }), /image: the field "more"/);
   await refused(lines(start('changes'), { kind: 'end', more: 1 }), /"more" can't be here/);
   await refused(lines(start('changes'), DONE), /can't be "done" in changes/);

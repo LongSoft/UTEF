@@ -76,7 +76,7 @@ fn an_item_has_one_of_six_forms() {
             r#""region":"later""#, r#"PLACE,"which":"all""#, "PLACE,\"number\":16", r#"PLACE,"region":"me""#,
             r#""guid":"GUID","path":"0""#, r#""type":"section""#,
             r#""guid":"GUID","which":{"number":1,"of":2}"#,
-            "PLACE,\"path\":0",
+            "PLACE,\"path\":0", r#""place":[{"at":0,"size":4096}],"type":"later""#,
         ],
         of,
     );
@@ -116,13 +116,19 @@ fn each_line_of_an_outcome_has_its_fields() {
             r#"question "risk":"recovery","text":"a","allowed":false,"items":[{"item":AT},{"text":"a"}]"#,
             r#"log "result":"packed","text":"a","item":AT,"causes":[AT],"packed_size":1"#,
             r#"message "level":"info","code":"A","text":"a""#, r#"note "text":"a","later":"""#,
+            r#"refusal "reason":"later""#, r#"refusal "reason":"build","error":"later""#,
+            r#"question "risk":"later","text":"a","allowed":true"#, r#"log "result":"later","text":"a""#,
+            r#"note "text":"a","item":{"place":[{"at":0,"size":1}],"type":"later"}"#,
         ],
         &[
             r#"remark "level":"warning","text":"a""#, r#"remark "level":"info""#, r#"remark "text":"a""#,
             r#"remark "level":"info","text":"a","line":0"#,
             r#"remark "level":"info","text":"a","items":[]"#,
             "resolved \"line\":2", "resolved \"items\":[AT]", r#"refusal "error":"no-room""#,
-            r#"refusal "reason":"later""#,
+            r#"refusal "reason":"later","error":"no-room""#, r#"refusal "reason":"Later""#,
+            r#"refusal "reason":"build","error":"later","missing":1"#, r#"refusal "reason":"build","error":"a b""#,
+            r#"question "risk":"later","text":"a""#, r#"question "risk":7,"text":"a","allowed":true"#,
+            r#"log "result":"later""#, r#"log "result":"","text":"a""#, r#"remark "level":"later","text":"a""#,
             r#"refusal "reason":"container","error":"no-room""#,
             r#"refusal "reason":"build","error":"needs-version3""#,
             r#"refusal "reason":"build","error":"overlapping","missing":1"#,
@@ -155,11 +161,16 @@ fn an_exit_fits_the_lines_before_it() {
         false),
         ("", "open-questions", false), (&open, "open-questions", true), (&answered, "open-questions", false),
         (&both, "open-questions", false), (&both, "wrong-list", true), ("", "nothing-to-change", true),
+        (&open.replace("recovery", "later"), "open-questions", true), ("", "later", false),
+        (&answered.replace("recovery", "later"), "open-questions", false),
+        (&refusal.replace("container", "later"), "refused", true),
     ] {
         assert_eq!(outcome_with("", lines, &end(exit)), is_good, "{exit} {lines}");
     }
     assert!(outcome_with("", "", &done()) && outcome_with("", &answered, &done()));
     assert!(!outcome_with("", &refusal, &done()) && !outcome_with("", &open, &done()));
+    assert!(outcome_with("", &answered.replace("recovery", "later"), &done()));
+    assert!(!outcome_with("", &open.replace("recovery", "later"), &done()));
     let written = |range: &str| {
         line("log", &format!(r#""result":"moved","text":"a","written":{}"#, common::ranges(range)))
     };
@@ -188,6 +199,9 @@ fn each_line_of_a_run_has_its_fields() {
             r#"variable "module":1,"guid":"GUID","name":"a","change":"read","bytes":"""#,
             r#"handler "module":1,"how":"guid","guid":"GUID","function":"0x1""#,
             r#"handler "module":1,"how":"software","number":1,"function":"0x1""#,
+            r#"handler "module":1,"how":"later","number":1,"function":"0x1""#,
+            r#"handler "module":1,"how":"later","function":"0x1""#,
+            r#"call "module":1,"what":"entry","ending":"later","reason":"a""#,
             r#"access "module":1,"how":"run","where":"buffer","address":"0x1","size":0,"from":"0x1","times":1"#,
             r#"code "port":"0x80","value":"0x1""#, r#"code "code_type":"0x2","value":"0x1""#,
             r#"hob "number":65535,"bytes":"""#, r#"service "name":"a","times":0,"module":1"#,
@@ -213,6 +227,16 @@ fn each_line_of_a_run_has_its_fields() {
             r#"handler "module":1,"how":"guid","function":"0x1""#,
             r#"handler "module":1,"how":"guid","guid":"GUID","number":1,"function":"0x1""#,
             r#"handler "module":1,"how":"software","guid":"GUID","function":"0x1""#,
+            r#"handler "module":1,"how":"later","guid":"GUID","function":"0x1""#,
+            r#"call "module":1,"what":"entry","ending":"later""#,
+            r#"call "module":1,"what":"entry","ending":"later","status":"0x0""#,
+            r#"call "module":1,"what":"entry","ending":"later","reason":"a","status":"0x0""#,
+            // Unknown names in all other fields of a run
+            r#"call "module":1,"what":"later","ending":"loop","reason":"a""#, r#"module "id":2,"role":"later""#,
+            r#"interface "guid":"GUID","change":"later""#,
+            r#"variable "module":1,"guid":"GUID","name":"a","change":"later""#,
+            r#"access "module":1,"how":"later","where":"buffer","address":"0x1","size":0,"from":"0x1","times":1"#,
+            r#"access "module":1,"how":"run","where":"later","address":"0x1","size":0,"from":"0x1","times":1"#,
             r#"access "module":1,"how":"run","where":"buffer","address":"0x1","size":0,"from":"0x1""#,
             r#"code "value":"0x1""#, r#"code "port":"0x80","code_type":"0x2","value":"0x1""#,
             r#"code "port":"0x80""#,

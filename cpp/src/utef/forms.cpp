@@ -298,6 +298,11 @@ std::size_t find_name(NameList names, View<char> name) noexcept {
     return NO_NAME;
 }
 
+Type type_of(View<char> name) noexcept {
+    const std::size_t found = find_name(names_of(List::Type), name);
+    return found == NO_NAME ? UNKNOWN_TYPE : static_cast<Type>(found);
+}
+
 std::string shown(View<char> text) {
     const std::size_t MOST = 40;
     std::string made;

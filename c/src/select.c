@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /* Finds the items that a change names by a GUID, a region or a CPU ID. All of them lie next to each other in one
    array, so a list of many changes doesn't go over all items for each of them */
-#include "names.h"
 #include "sort.h"
 #include "tree.h"
 
@@ -78,6 +77,8 @@ static utef_result add_section(utef_tree *U_NONNULL tree, uint32_t item)
     const utef_node *node = &tree->nodes[item];
     const utef_node *file = node->file == UTEF_NONE ? NULL : &tree->nodes[node->file];
     const int has_file = file != NULL && file->has_guid;
+    if (!node->has_number)
+        return FINE;
     if (has_file && add_entry(tree, item, utef_key_of_section(file->guid, node->number)) != FINE)
         return NO_MEMORY;
     if (node->number != FREEFORM_SECTION || !node->has_guid)
@@ -93,6 +94,8 @@ static utef_result add_microcode(utef_tree *U_NONNULL tree, uint32_t item)
     const uint64_t cpu = tree->nodes[item].microcode;
     const uint64_t high = cpu >> 8, low = cpu & 0xff;
     const uint64_t in_long = high << 16 | 0xf00 | low;
+    if (!tree->nodes[item].has_microcode)
+        return FINE;
     if (add_entry(tree, item, utef_key_of_microcode(cpu)) != FINE)
         return NO_MEMORY;
     if (tree->nodes[item].type != TYPE_AMD_MICROCODE || high >> 48 != 0 || in_long == cpu)
@@ -103,15 +106,22 @@ static utef_result add_microcode(utef_tree *U_NONNULL tree, uint32_t item)
 static utef_result add_item(utef_tree *U_NONNULL tree, uint32_t item)
 {
     const utef_node *node = &tree->nodes[item];
-    switch (node->type) {
-    case TYPE_FILE: return node->has_guid ? add_entry(tree, item, utef_key_of_file(node->guid)) : FINE;
-    case TYPE_VOLUME: return node->has_guid ? add_entry(tree, item, utef_key_of_volume(node->guid)) : FINE;
-    case TYPE_SECTION: return add_section(tree, item);
-    case TYPE_REGION: return add_entry(tree, item, utef_key_of_region(node->subtype));
-    case TYPE_INTEL_MICROCODE:
-    case TYPE_AMD_MICROCODE: return add_microcode(tree, item);
-    default: return FINE;
+    switch (utef_type_with(node->type)->is) {
+    case IS_FILE: return node->has_guid ? add_entry(tree, item, utef_key_of_file(node->guid)) : FINE;
+    case IS_VOLUME: return node->has_guid ? add_entry(tree, item, utef_key_of_volume(node->guid)) : FINE;
+    case IS_SECTION: return add_section(tree, item);
+    case IS_MICROCODE: return add_microcode(tree, item);
+    default: return node->type == TYPE_REGION ? add_entry(tree, item, utef_key_of_region(node->subtype)) : FINE;
     }
+}
+
+/* Whether an unknown type could be one that a change finds by a key: this item has a field that only those have, or it
+   is a section, and what is around it could be its file */
+static int is_unclear(const utef_node *U_NONNULL node)
+{
+    if (node->type & IS_UNKNOWN)
+        return node->has_number || node->has_guid || node->has_microcode;
+    return node->is_in_unknown && utef_type_with(node->type)->is == IS_SECTION;
 }
 
 /* The item behind this one in the order of the paths, or UTEF_NONE */
@@ -137,9 +147,12 @@ static int compare_entries(const void *U_NONNULL context, uint32_t first, uint32
 utef_result utef_tree_index(utef_tree *U_NONNULL tree)
 {
     uint32_t item, i;
-    for (item = tree->count == 0 ? UTEF_NONE : 0; item != UTEF_NONE; item = next_item(tree, item))
+    for (item = tree->count == 0 ? UTEF_NONE : 0; item != UTEF_NONE; item = next_item(tree, item)) {
         if (add_item(tree, item) != FINE)
             return NO_MEMORY;
+        if (is_unclear(&tree->nodes[item]))
+            tree->is_unclear = 1;
+    }
     if (tree->entry_count == 0)
         return FINE;
     {

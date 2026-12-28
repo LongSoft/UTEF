@@ -58,11 +58,20 @@ void Finder::collect_empty_items() {
 }
 
 void Finder::collect_selectors() {
-    std::vector<ItemIndex> files(tree_->size(), NO_ITEM);  // The nearest file above each item
+    // The nearest item above each one that is a file or could be one, as its type isn't known
+    std::vector<ItemIndex> files(tree_->size(), NO_ITEM);
     for (std::size_t i = 0; i < tree_->size(); ++i) {
         const Item& item = (*tree_)[static_cast<ItemIndex>(i)];
+        const ItemKind kind = facts_of(item.type).kind;
         if (item.parent != NO_ITEM) {
-            files[i] = (*tree_)[item.parent].type == Type::File ? item.parent : files[item.parent];
+            const Type above = (*tree_)[item.parent].type;
+            const bool can_be_file = above == UNKNOWN_TYPE || facts_of(above).kind == ItemKind::File;
+            files[i] = can_be_file ? item.parent : files[item.parent];
+        }
+        const bool has_file = files[i] != NO_ITEM && (*tree_)[files[i]].type != UNKNOWN_TYPE;
+        if (item.type == UNKNOWN_TYPE ? item.has_number || item.has_guid || item.has_microcode
+                                      : kind == ItemKind::Section && files[i] != NO_ITEM && !has_file) {
+            is_unsure_ = true;
         }
         Entry entry;
         entry.item = static_cast<ItemIndex>(i);
@@ -71,24 +80,28 @@ void Finder::collect_selectors() {
             entry.selector.form = form;
             entries_.push_back(entry);
         };
-        entry.selector.guid = item.guid;
-        if (item.type == Type::File && item.has_guid) {
+        // A selector has only what its form names an item by, as an item can have more fields than those
+        if (kind == ItemKind::File && item.has_guid) {
+            entry.selector.guid = item.guid;
             add(Selector::Form::File);
-        } else if (item.type == Type::Volume && item.has_guid) {
+        } else if (kind == ItemKind::Volume && item.has_guid) {
+            entry.selector.guid = item.guid;
             add(Selector::Form::Volume);
-        } else if (item.type == Type::Section) {
+        } else if (kind == ItemKind::Section && item.has_number) {
             entry.selector.number = item.number;
             if (item.number == FREEFORM_SECTION && item.has_guid) {  // By a GUID of its own
+                entry.selector.guid = item.guid;
                 add(Selector::Form::Section);
             }
-            if (files[i] != NO_ITEM && (*tree_)[files[i]].has_guid) {
+            if (has_file && (*tree_)[files[i]].has_guid) {
                 entry.selector.guid = (*tree_)[files[i]].guid;
                 add(Selector::Form::Section);
             }
-        } else if (item.type == Type::Region) {
-            entry.selector.number = item.subtype;
+        } else if (item.type == Type::Region && item.knows_subtype) {
+            const std::size_t region = find_name(names_of(List::SubtypeOfRegion), tree_->name(item.subtype_name));
+            entry.selector.number = static_cast<std::uint16_t>(region);
             add(Selector::Form::Region);
-        } else if (item.type == Type::IntelMicrocode || item.type == Type::AmdMicrocode) {
+        } else if (kind == ItemKind::Microcode && item.has_microcode) {
             entry.selector.microcode = item.microcode;
             add(Selector::Form::Microcode);
             const std::uint64_t family = item.microcode >> 8;

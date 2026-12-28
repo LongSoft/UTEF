@@ -34,7 +34,7 @@ FIELDS(message, MESSAGE_FIELDS);
 FIELDS(message_of_run, MESSAGE_FIELDS, TAKES("module", F_MODULE, FORM_FROM_ONE));
 
 FIELDS(item, NEEDS("path", F_PATH, FORM_PATH), NEEDS("place", F_PLACE, FORM_PLACE),
-       NEEDS_ONE_OF("type", F_TYPE, utef_types), TAKES("subtype", F_SUBTYPE, FORM_NAME),
+       NEEDS("type", F_TYPE, FORM_NAME), TAKES("subtype", F_SUBTYPE, FORM_NAME),
        TAKES("number", F_NUMBER, FORM_BYTE), TAKES("guid", F_GUID, FORM_GUID), TAKES("name", F_NAME, FORM_TEXT),
        TAKES("text", F_TEXT, FORM_TEXT), NEEDS("at", F_AT, FORM_NUMBER), NEEDS("header", F_HEADER, FORM_NUMBER),
        NEEDS("body", F_BODY, FORM_NUMBER), TAKES("tail", F_TAIL, FORM_FROM_ONE),
@@ -53,13 +53,13 @@ FIELDS(change, NEEDS_ONE_OF("do", F_DO, utef_dos), NEEDS("item", F_ITEM, FORM_TA
 FIELDS(remark, NEEDS_ONE_OF("level", F_LEVEL, utef_remark_levels), NEEDS("text", F_TEXT, FORM_TEXT),
        TAKES("line", F_LINE, FORM_FROM_ONE), TAKES("items", F_ITEMS, FORM_POINTERS));
 FIELDS(resolved, NEEDS("line", F_LINE, FORM_FROM_ONE), NEEDS("items", F_ITEMS, FORM_POINTERS));
-FIELDS(refusal, NEEDS_ONE_OF("reason", F_REASON, utef_reasons), TAKES_ONE_OF("error", F_ERROR, utef_errors),
+FIELDS(refusal, NEEDS("reason", F_REASON, FORM_NAME), TAKES("error", F_ERROR, FORM_NAME),
        TAKES("missing", F_MISSING, FORM_NUMBER), TAKES("tried", F_TRIED, FORM_THING),
        TAKES("in_the_way", F_IN_THE_WAY, FORM_THING), TAKES("ways_out", F_WAYS_OUT, FORM_TEXT));
-FIELDS(question, NEEDS_ONE_OF("risk", F_RISK, utef_risks), NEEDS("text", F_TEXT, FORM_TEXT),
+FIELDS(question, NEEDS("risk", F_RISK, FORM_NAME), NEEDS("text", F_TEXT, FORM_TEXT),
        NEEDS("allowed", F_ALLOWED, FORM_BOOLEAN), TAKES("items", F_ITEMS, FORM_THINGS));
 FIELDS(note, NEEDS("text", F_TEXT, FORM_TEXT), TAKES("item", F_ITEM, FORM_POINTER));
-FIELDS(log_line, NEEDS_ONE_OF("result", F_RESULT, utef_results), NEEDS("text", F_TEXT, FORM_TEXT),
+FIELDS(log_line, NEEDS("result", F_RESULT, FORM_NAME), NEEDS("text", F_TEXT, FORM_TEXT),
        TAKES("item", F_ITEM, FORM_POINTER), TAKES("causes", F_CAUSES, FORM_POINTERS),
        TAKES("written", F_WRITTEN, FORM_RANGES), TAKES("packed_size", F_PACKED_SIZE, FORM_FROM_ONE));
 
@@ -67,7 +67,7 @@ FIELDS(module, NEEDS("id", F_ID, FORM_FROM_ONE), NEEDS_ONE_OF("role", F_ROLE, ut
        TAKES("item", F_ITEM, FORM_POINTER), TAKES("text", F_TEXT, FORM_TEXT),
        TAKES("wanted_for", F_WANTED_FOR, FORM_GUID));
 FIELDS(call, NEEDS("module", F_MODULE, FORM_FROM_ONE), NEEDS_ONE_OF("what", F_WHAT, utef_whats),
-       NEEDS_ONE_OF("ending", F_ENDING, utef_endings), TAKES("guid", F_GUID, FORM_GUID),
+       NEEDS("ending", F_ENDING, FORM_NAME), TAKES("guid", F_GUID, FORM_GUID),
        TAKES("number", F_NUMBER, FORM_NUMBER), TAKES("status", F_STATUS, FORM_ADDRESS),
        TAKES("status_name", F_STATUS_NAME, FORM_NAME), TAKES("address", F_ADDRESS, FORM_ADDRESS),
        TAKES("reason", F_REASON, FORM_TEXT));
@@ -77,7 +77,7 @@ FIELDS(interface_line, NEEDS("guid", F_GUID, FORM_GUID), NEEDS_ONE_OF("change", 
 FIELDS(variable, NEEDS("module", F_MODULE, FORM_FROM_ONE), NEEDS("guid", F_GUID, FORM_GUID),
        NEEDS("name", F_NAME, FORM_TEXT), NEEDS_ONE_OF("change", F_CHANGE, utef_variable_changes),
        TAKES("bytes", F_BYTES, FORM_BYTES_OR_NONE));
-FIELDS(handler, NEEDS("module", F_MODULE, FORM_FROM_ONE), NEEDS_ONE_OF("how", F_HOW, utef_hows),
+FIELDS(handler, NEEDS("module", F_MODULE, FORM_FROM_ONE), NEEDS("how", F_HOW, FORM_NAME),
        NEEDS("function", F_FUNCTION, FORM_ADDRESS), TAKES("guid", F_GUID, FORM_GUID),
        TAKES("number", F_NUMBER, FORM_NUMBER));
 FIELDS(access_line, NEEDS("module", F_MODULE, FORM_FROM_ONE), NEEDS_ONE_OF("how", F_HOW, utef_access_hows),
@@ -187,7 +187,7 @@ static const utef_field coverage[] = {NEEDS_ONE_OF("amount", COVERAGE_AMOUNT, ut
                                       NEEDS_ONE_OF("by", COVERAGE_BY, utef_covers),
                                       NEEDS_ONE_OF("result", COVERAGE_RESULT, utef_verdicts)};
 static const utef_field pointer[] = {NEEDS("place", POINTER_PLACE, FORM_PLACE),
-                                     NEEDS_ONE_OF("type", POINTER_TYPE, utef_types),
+                                     NEEDS("type", POINTER_TYPE, FORM_NAME),
                                      TAKES("guid", POINTER_GUID, FORM_GUID), TAKES("path", POINTER_PATH, FORM_PATH)};
 static const utef_field thing[] = {TAKES("item", THING_ITEM, FORM_POINTER), TAKES("text", THING_TEXT, FORM_TEXT)};
 static const utef_field patch[] = {NEEDS("write", PATCH_WRITE, FORM_DIGITS), TAKES("find", PATCH_FIND, FORM_DIGITS),

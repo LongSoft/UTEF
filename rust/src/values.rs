@@ -6,7 +6,6 @@
 use crate::fields::{Fields, Scope};
 use crate::json::{short, Value};
 use crate::limits;
-use crate::schema::TypeId;
 
 /// Bytes from `at` on, in the image or in unpacked data
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -48,8 +47,8 @@ pub struct FileId {
 pub struct Pointer {
     /// Never empty
     pub place: Vec<Range>,
-    /// The type of the item
-    pub item_type: TypeId,
+    /// The type of the item, as it was written. Two types are the same if their names are.
+    pub item_type: String,
     /// Only compared if it is there
     pub guid: Option<u128>,
 }
@@ -270,10 +269,13 @@ pub fn which(_: Scope, value: &Value) -> Result<Which, String> {
     }
 }
 
-/// The type of an item. An unknown one is refused, as pointing matches on it.
-pub fn item_type(scope: Scope, value: &Value) -> Result<TypeId, String> {
+/// The type of an item. Only `changes` refuse an unknown one, as nobody can tell there what is to be changed.
+pub fn item_type<'a>(scope: Scope, value: &'a Value) -> Result<&'a str, String> {
     let name = fixed(scope, value)?;
-    scope.names.type_id(name).ok_or_else(|| format!("there is no type {}", short(name)))
+    match scope.is_strict && scope.names.item_type(name).is_none() {
+        true => Err(format!("nothing is known of the type {}", short(name))),
+        false => Ok(name),
+    }
 }
 
 /// A range
@@ -308,7 +310,7 @@ pub fn pointer<'a>(scope: Scope<'a>, value: &'a Value) -> Result<Pointer, String
     let mut fields = Fields::inside(scope, "item", value)?;
     let pointer = Pointer {
         place: fields.always("place", place)?,
-        item_type: fields.always("type", item_type)?,
+        item_type: fields.always("type", item_type)?.to_string(),
         guid: fields.maybe("guid", guid)?,
     };
     fields.maybe("path", path)?;
@@ -328,9 +330,13 @@ mod tests {
     use crate::schema::Names;
 
     fn with(value: &str, check: impl FnOnce(Scope, &Value) -> bool) -> bool {
+        with_scope(true, value, check)
+    }
+
+    fn with_scope(is_strict: bool, value: &str, check: impl FnOnce(Scope, &Value) -> bool) -> bool {
         let names = Names::load().unwrap();
         let object = parse(format!("{{\"a\":{value}}}").as_bytes()).unwrap();
-        check(Scope { names: &names, is_strict: true }, object.get("a").unwrap())
+        check(Scope { names: &names, is_strict }, object.get("a").unwrap())
     }
 
     /// Whether a form takes a value
@@ -381,6 +387,15 @@ mod tests {
               &["", ".", "0.", "0.01", "00", "0.-1", "0.9007199254740992", "0. 1"],
               |v| takes!(v, path));
         check(&["volume"], &["no-such-type", "Volume", ""], |v| takes!(v, item_type));
+        check(&["volume", "no-such-type"], &["Volume", "", "no--type"],
+              |v| with_scope(false, v, |scope, value| item_type(scope, value).is_ok()));
+    }
+
+    #[test]
+    fn a_pointer_keeps_the_type_as_it_was_written() {
+        let value = r#"{"place":[{"at":0,"size":1}],"type":"no-such-type"}"#;
+        assert!(with_scope(false, value, |scope, value| pointer(scope, value).unwrap().item_type == "no-such-type"));
+        assert!(!takes!(value, pointer) && takes!(&value.replace("no-such-type", "region"), pointer));
     }
 
     #[test]

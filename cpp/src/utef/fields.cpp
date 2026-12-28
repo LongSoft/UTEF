@@ -16,6 +16,13 @@ constexpr Rule COVERAGE[] = {
 constexpr Rule RANGE[] = {{Key::At, Form::Number, NEEDED}, {Key::Size, Form::Number, NEEDED}};
 constexpr Rule POINTING[] = {
     {Key::Place, Form::Ranges, NEEDED},
+    {Key::Type, Form::OpenName, NEEDED, List::Type},
+    {Key::Guid, Form::Guid, OPTIONAL},
+    {Key::Path, Form::Path, OPTIONAL}
+};
+// A change is only for an item whose type is known
+constexpr Rule POINTING_OF_CHANGE[] = {
+    {Key::Place, Form::Ranges, NEEDED},
     {Key::Type, Form::Name, NEEDED, List::Type},
     {Key::Guid, Form::Guid, OPTIONAL},
     {Key::Path, Form::Path, OPTIONAL}
@@ -179,18 +186,12 @@ bool FieldChecker::check_string(json::Value value, const Rule& rule, Fields::Slo
         return is_text(text) || other_form(rule, "a text of 1 to 65536 characters");
     case Form::Name:
     case Form::OpenName: {
-        std::size_t found = find_name(names_of(rule.names), text);
-        if (found == NO_NAME && rule.form == Form::OpenName) {
-            if (!is_fixed_name(text)) {
-                return other_form(rule, "a fixed name");
-            }
-            found = find_name(names_of(rule.names), literal("unknown"));
-        }
-        if (found == NO_NAME) {
+        const std::size_t found = find_name(names_of(rule.names), text);
+        if (found == NO_NAME && rule.form == Form::Name) {
             return fail(name_of(rule.key) + " has the value \"" + shown(text) + "\", which isn't known");
         }
-        slot.name = static_cast<std::uint16_t>(found);
-        return true;
+        slot.name = found == NO_NAME ? NOT_IN_LIST : static_cast<std::uint16_t>(found);
+        return found != NO_NAME || is_fixed_name(text) || other_form(rule, "a fixed name");
     }
     case Form::AnyName:
         return is_fixed_name(text) || other_form(rule, "a fixed name");
@@ -268,7 +269,7 @@ bool FieldChecker::check_list(json::Value value, const Rule& rule, Form form, st
 
 bool FieldChecker::check_pointing(json::Value value) {
     Fields fields;
-    if (!check(value, view_of(POINTING), false, fields)) {
+    if (!check(value, is_strict_ ? view_of(POINTING_OF_CHANGE) : view_of(POINTING), false, fields)) {
         return false;
     }
     has_pointed_ = true;
@@ -325,8 +326,7 @@ std::vector<Range> ranges_of(json::Value value) {
 Pointing pointing_of(json::Value value) {
     Pointing made;
     made.place = ranges_of(value.find(literal("place")));
-    const std::size_t type = find_name(names_of(List::Type), value.find(literal("type")).text());
-    made.type = static_cast<Type>(type);
+    made.type = string_of(value.find(literal("type")).text());
     const json::Value guid = value.find(literal("guid"));
     made.has_guid = guid.exists();
     if (made.has_guid) {

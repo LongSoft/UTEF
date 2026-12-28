@@ -72,6 +72,11 @@ static void test_calls(void)
     bad(CALL("entry") RETURNED ID("1"), "no guid");
     bad(CALL("entry") RETURNED ",\"number\":1", "no number");
     bad(CALL("notification") RETURNED, "needs its guid");
+    good(CALL("entry") ",\"ending\":\"other\",\"reason\":\"a\"");
+    bad(CALL("entry") ",\"ending\":\"other\"", "has a status");
+    bad(CALL("entry") ",\"ending\":\"other\",\"status\":\"0x0\"", "has a status");
+    bad(CALL("entry") ",\"ending\":\"other\",\"reason\":\"a\",\"status_name\":\"a\"", "only with a status");
+    bad(CALL("entry") ",\"ending\":\"Other\",\"reason\":\"a\"", "has another form");
 }
 
 static void test_handlers(void)
@@ -82,7 +87,10 @@ static void test_handlers(void)
     bad(HANDLER("guid"), "registered by one");
     bad(HANDLER("any") ID("1"), "registered by one");
     bad(HANDLER("guid") ID("1") ",\"number\":1", "has no number");
-    bad(HANDLER("other"), "not known here");
+    good(HANDLER("other"));
+    good(HANDLER("other") ",\"number\":1");
+    bad(HANDLER("other") ID("1"), "registered by one");
+    bad(HANDLER("other-"), "has another form");
     bad("\"handler\",\"module\":1,\"how\":\"any\"", "function is missing");
     bad("\"handler\",\"module\":1,\"how\":\"any\",\"function\":1", "has another form");
 }
@@ -100,6 +108,8 @@ static void test_others(void)
 #define ACCESS "\"access\",\"module\":1,\"how\":\"read\",\"where\":\"buffer\",\"address\":\"0x1\",\"from\":\"0x1\""
     good(ACCESS ",\"times\":1,\"size\":0");
     bad(ACCESS ",\"times\":1", "size is missing");
+    bad("\"access\",\"module\":1,\"how\":\"other\",\"where\":\"buffer\",\"address\":\"0x1\",\"from\":\"0x1\"",
+        "not known here");
     bad(ACCESS ",\"size\":1", "times is missing");
     good("\"code\",\"value\":\"0x1\",\"port\":\"0x80\"");
     good("\"code\",\"value\":\"0x1\",\"code_type\":\"0x80\"");

@@ -18,6 +18,31 @@ bool Tree::Place::operator<(const Place& other) const noexcept {
         : size != other.size ? size < other.size : type < other.type;
 }
 
+NameNumber NamesOfTree::add(View<char> name) {
+    const NameNumber found = find(name);
+    if (found || name.empty()) {
+        return found;
+    }
+    const NameNumber number = static_cast<NameNumber>(names_.size());
+    names_.push_back(string_of(name));
+    numbers_.insert(std::make_pair(view_of(names_[number]), number));
+    return number;
+}
+
+NameNumber NamesOfTree::find(View<char> name) const noexcept {
+    const std::map<View<char>, NameNumber, Order>::const_iterator found = numbers_.find(name);
+    return found == numbers_.end() ? 0 : found->second;
+}
+
+void Tree::take_names(const NewItem& added, Item& item) {
+    item.type = type_of(added.type);
+    item.type_name = names_.add(added.type);
+    item.subtype_name = names_.add(added.subtype);
+    item.packing_name = names_.add(added.packing);
+    item.knows_subtype = find_name(names_of(facts_of(item.type).subtypes), added.subtype) != NO_NAME;
+    item.knows_packing = find_name(names_of(List::Packing), added.packing) != NO_NAME;
+}
+
 Range Tree::last_range(ItemIndex index) const noexcept {
     const Item& item = items_[index];
     const std::uint64_t begin = item.space == NO_ITEM ? 0 : items_[item.space].inner.at;
@@ -29,9 +54,10 @@ bool Tree::add(const NewItem& added, std::string& why) {
         return fail(why, "there are too many items");
     }
     Item item = added.item;
+    take_names(added, item);
     const ItemIndex self = static_cast<ItemIndex>(items_.size());
     if (items_.empty()) {
-        if (!add_root(added, why)) {
+        if (!check_root(item, added, why)) {
             return false;
         }
     } else {
@@ -70,7 +96,7 @@ bool Tree::add(const NewItem& added, std::string& why) {
         return fail(why, "an item in two parts lies in unpacked or joined data");
     }
     if (item.is_rest) {
-        if (item.header || item.tail || item.alignment || item.has_inner || item.is_packed) {
+        if (item.header || item.tail || item.alignment || item.has_inner || item.is_packed()) {
             return fail(why, "an item with `continues` has more than a body");
         }
         Continued continued;
@@ -80,7 +106,7 @@ bool Tree::add(const NewItem& added, std::string& why) {
     }
 
     const Range last(item.at - (item.space == NO_ITEM ? 0 : items_[item.space].inner.at), item.extent());
-    const Place place(item.space, last, static_cast<std::uint32_t>(item.type));
+    const Place place(item.space, last, item.type_name);
     if (!by_place_.insert(std::make_pair(place, self)).second) {
         return fail(why, "another item has the same place and type");
     }
@@ -94,8 +120,7 @@ bool Tree::add(const NewItem& added, std::string& why) {
     return true;
 }
 
-bool Tree::add_root(const NewItem& added, std::string& why) const {
-    const Item& item = added.item;
+bool Tree::check_root(const Item& item, const NewItem& added, std::string& why) const {
     if (added.path.size() != 1 || added.path[0] != 0) {
         return fail(why, "the first item isn't the root");
     }
@@ -103,7 +128,7 @@ bool Tree::add_root(const NewItem& added, std::string& why) const {
         || !(added.place[0] == Range(0, image_.size))) {
         return fail(why, "the root doesn't cover the whole image");
     }
-    if (item.is_packed || item.has_inner || item.alignment || item.is_rest || !added.image_ranges.empty()) {
+    if (item.is_packed() || item.has_inner || item.alignment || item.is_rest || !added.image_ranges.empty()) {
         return fail(why, "the root has a field that only other items can have");
     }
     return true;
@@ -188,7 +213,7 @@ bool Tree::finish(std::string& why) {
         }
         const Item& rest = items_[continued.rest];
         Item& item = items_[index];
-        if (item.type != rest.type) {
+        if (item.type_name != rest.type_name) {
             return fail(why, "an item with `continues` has another type than the item that it continues");
         }
         if (item.rest != NO_ITEM) {
@@ -220,10 +245,11 @@ ItemIndex Tree::find_exactly(const Pointing& wanted) const noexcept {
             return NO_ITEM;
         }
     }
-    if (wanted.place.empty()) {
+    const NameNumber type = names_.find(view_of(wanted.type));
+    if (wanted.place.empty() || !type) {
         return NO_ITEM;
     }
-    const Place place(space, wanted.place[wanted.place.size() - 1], static_cast<std::uint32_t>(wanted.type));
+    const Place place(space, wanted.place[wanted.place.size() - 1], type);
     const std::map<Place, ItemIndex>::const_iterator found = by_place_.find(place);
     if (found == by_place_.end()) {
         return NO_ITEM;

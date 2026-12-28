@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Streams with every fixed name of the schema, and with an unknown one in each field. run.py makes them, so that they
-always fit the schema beside it. A reader with an older or a wrong list of names gets one of them wrong."""
+always fit the schema beside it. A reader with a wrong list of names, or with one where none counts, gets one wrong."""
 import itertools
 import json
 import os
@@ -8,6 +8,9 @@ import os
 UNKNOWN = 'no-such-name'  # Has the form of a name
 GUID = '000000A6-1111-4111-8111-0000000000A6'
 RETURNED, STOPPED = {'status': '0x0'}, {'reason': 'It did not return'}
+# The fields of reports in which any name is accepted. Those of items are in accepted_streams
+OPEN = {('refusal', 'reason'), ('refusal', 'error'), ('question', 'risk'), ('log', 'result'), ('handler', 'how'),
+        ('call', 'ending')}
 
 
 def load(examples):
@@ -118,8 +121,8 @@ def stream(image, content, lines, exit_name='done', **more):
     return [start, *lines, end]
 
 
-def unknown_streams(schema, image, root):
-    """Streams that are refused for one unknown name. Each is made from a line that is accepted with the known one"""
+def reports_with_unknown(schema, image):
+    """Whether it is accepted, and a stream with one unknown name in a line that is accepted with the known one"""
     main = {'kind': 'module', 'id': 1, 'role': 'main'}
     refusal = {'kind': 'refusal', 'reason': 'build'}
     for content, before, lines, exit_name, fields in (
@@ -131,22 +134,40 @@ def unknown_streams(schema, image, root):
             for field in fields:
                 if field in line and (line['kind'], field) not in seen and line.get('how') != 'guid':
                     seen.add((line['kind'], field))
-                    yield stream(image, content, [*before, {**line, field: UNKNOWN}], exit_name)
+                    if field == 'ending':
+                        line = {name: line[name] for name in line if name != 'status'} | STOPPED
+                    changed = stream(image, content, [*before, {**line, field: UNKNOWN}], exit_name)
+                    yield (line['kind'], field) in OPEN, changed
+
+
+def refused_streams(image, root):
+    """Streams that are refused for one unknown name outside of the lines of reports"""
+    refusal = {'kind': 'refusal', 'reason': 'build'}
     yield stream(image, 'findings', [], UNKNOWN)
     yield stream(image, UNKNOWN, [])
     yield stream(image, 'outcome', [refusal], 'refused', list={'form': UNKNOWN})
-    yield stream(image, 'tree', [root, item(0, UNKNOWN)])
     for field in ('amount', 'by', 'result'):
         coverage = {'amount': 'full', 'by': 'hash', 'result': 'valid', field: UNKNOWN}
         yield stream(image, 'tree', [root, item(0, 'padding', 'data', coverage=coverage)])
     place = {'place': [{'at': 0, 'size': 1}], 'type': 'padding'}
-    yield stream(image, 'findings', [{**message_lines(schema)[0], 'item': {**place, 'type': UNKNOWN}}])
     change = {'kind': 'change', 'do': 'keep', 'item': place}
     insert = {**change, 'do': 'insert', 'position': 'before', 'bytes': '00'}
     replace = {**change, 'do': 'replace', 'part': 'body', 'bytes': '00'}
     for line in ({**change, 'do': UNKNOWN}, {**insert, 'position': UNKNOWN}, {**replace, 'part': UNKNOWN},
                  {**change, 'item': {**place, 'type': UNKNOWN}}, {**change, 'item': {'region': UNKNOWN}}):
         yield stream(image, 'changes', [line])
+
+
+def accepted_streams(schema, image, root):
+    """Streams with unknown names of items, and how many items each has"""
+    some = [item(0, 'padding', UNKNOWN), item(1, 'section', UNKNOWN, packing=UNKNOWN), item(2, UNKNOWN),
+            item(3, UNKNOWN, UNKNOWN), item(4, UNKNOWN, number=1, guid=GUID), item(5, UNKNOWN, microcode='0x1'),
+            item(6, 'free-space', UNKNOWN), {**root, 'path': '0.7', 'at': 7, 'body': 1, 'type': UNKNOWN,
+                                             'place': [{'at': 7, 'size': 1}]}]
+    yield stream(image, 'tree', [root, *some]), len(some) + 1
+    yield stream(image, 'tree', [{**root, 'type': UNKNOWN, 'subtype': UNKNOWN}]), 1
+    pointer = {'place': [{'at': 0, 'size': 1}], 'type': UNKNOWN}
+    yield stream(image, 'findings', [{**message_lines(schema)[0], 'item': pointer}]), None
 
 
 def write(folder, examples, _):
@@ -182,9 +203,11 @@ def write(folder, examples, _):
          *(stream(image, 'findings', message_lines(schema), name) for name in exits)],
         [{'accepted': True, 'content': 'run'}] + [{'accepted': True, 'content': 'outcome'}] * 3
         + [{'accepted': True, 'content': 'findings'}] * len(exits))
-    unknown = list(unknown_streams(schema, image, root))
-    put('names_unknown', unknown, [{'accepted': False}] * len(unknown))
-    put('names_unknown_accepted',
-        [stream(image, 'tree', [root, item(0, 'padding', UNKNOWN), item(1, 'section', UNKNOWN, packing=UNKNOWN)])],
-        [{'accepted': True, 'content': 'tree', 'items': 3}])
+    reports = list(reports_with_unknown(schema, image))
+    refused = [one for is_right, one in reports if not is_right] + list(refused_streams(image, root))
+    put('names_unknown', refused, [{'accepted': False}] * len(refused))
+    accepted = [(one, None) for is_right, one in reports if is_right] + list(accepted_streams(schema, image, root))
+    put('names_unknown_accepted', [one for one, _ in accepted],
+        [{'accepted': True, 'content': one[0]['content'], **({'items': count} if count else {})}
+         for one, count in accepted])
     return entries

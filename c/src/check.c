@@ -110,7 +110,7 @@ void utef_pointer_at(const utef_reader *U_NONNULL r, uint32_t value, utef_pointe
     memset(pointer, 0, sizeof *pointer);
     for (; range != 0 && pointer->range_count < UTEF_MOST_RANGES; range = utef_json_next(json, range))
         pointer->place[pointer->range_count++] = utef_range_at(r, range);
-    pointer->type = utef_name_at(r, utef_json_field(json, value, "type"), &utef_types);
+    pointer->type = utef_json_text(json, utef_json_field(json, value, "type"));
     pointer->has_guid = guid != 0 && utef_read_guid(utef_json_text(json, guid), pointer->guid);
 }
 

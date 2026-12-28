@@ -27,6 +27,8 @@ CONTENTS = {
     'outcome': 'remark resolved refusal question note log message',
     'run': 'module call interface variable handler access code hob service made-up state message'}
 EXITS = 'done wrong-arguments wrong-list wrong-file refused open-questions nothing-to-change no-memory ended-otherwise'
+WORDS = {'item': ['packing'], 'refusal': ['reason', 'error'], 'question': ['risk'], 'log': ['result'],
+         'handler': ['how'], 'call': ['ending']}  # The fields of lines that can have a name from a later year
 STRUCTURAL = 'data list plan line new_image image module continues alignment'.split()  # Refused where they don't belong
 DEVICES = re.compile(r'(nul|con|prn|aux|conin\$|conout\$|clock\$|(com|lpt)[1-9\u00b9\u00b2\u00b3])', re.I | re.A)
 FORMAT_CHARACTERS = re.compile(  # As the text lists them, since the tables of Python are of another age in each version
@@ -40,7 +42,10 @@ Stream = collections.namedtuple('Stream', 'accepted content reason lines tree')
 
 
 class Refused(Exception):
-    """A stream can't be used, and why"""
+    """A stream can't be used, and why. The names in it can come from the stream, and end up in a terminal or a log"""
+
+    def __init__(self, why):
+        super().__init__(re.sub('[^ -~]', lambda found: r'\u{%x}' % ord(found.group()), why))
 
 
 def need(condition, why):
@@ -194,13 +199,14 @@ def exactly_if(value, name, condition):
     need((name in value) == bool(condition), '"%s" is there or missing against its condition' % name)
 
 
-def _item_rule(with_subtypes):
+def _item_rule(names):
     def check(i):
         kind = i['type']
-        exactly_if(i, 'number', kind in ('file', 'section'))
-        exactly_if(i, 'subtype', kind in with_subtypes)
-        exactly_if(i, 'microcode', kind in ('intel-microcode', 'amd-microcode'))
-        only_if(i, 'guid', kind in ('file', 'volume', 'section'))
+        if kind in names.first:  # An older reader can't know what a later type needs, so no reader asks for it
+            exactly_if(i, 'number', kind in ('file', 'section'))
+            exactly_if(i, 'microcode', kind in ('intel-microcode', 'amd-microcode'))
+            only_if(i, 'guid', kind in ('file', 'volume', 'section'))
+            need('subtype' in i or kind not in names.first_with_subtype, 'has no subtype')
         only_if(i, 'name', 'guid' not in i)
     return check
 
@@ -230,18 +236,22 @@ def _code_rule(c):
 
 def _refusal_rule(r):
     only_if(r, 'error', r['reason'] == 'build')
+    need(r.get('error') != 'needs-version3', 'has the name of an error that only drafts had')
     only_if(r, 'missing', r.get('error') in ('no-room', 'size-too-large'))
 
 
-def _change_rule(c):
-    do, target = c['do'], c['item']
-    only_if(c, 'part', do == 'replace')
-    exactly_if(c, 'position', do == 'insert')
-    exactly_if(c, 'patches', do == 'patch')
-    need(('file' in c) + ('bytes' in c) == (do in ('replace', 'insert')), 'needs either file or bytes')
-    only_if(c, 'sha256', 'file' in c)
-    only_if(c, 'size', 'file' in c)
-    need(do != 'patch' or 'number' in target or target.get('type') == 'section', 'patches no section')
+def _change_rule(names):
+    def check(c):
+        do, target = c['do'], c['item']
+        only_if(c, 'part', do == 'replace')
+        exactly_if(c, 'position', do == 'insert')
+        exactly_if(c, 'patches', do == 'patch')
+        need(('file' in c) + ('bytes' in c) == (do in ('replace', 'insert')), 'needs either file or bytes')
+        only_if(c, 'sha256', 'file' in c)
+        only_if(c, 'size', 'file' in c)
+        is_section = 'number' in target or names.kind_of.get(target.get('type')) == 'section'
+        need(do != 'patch' or is_section, 'patches no section')
+    return check
 
 
 def _patch_rule(p):
@@ -249,26 +259,49 @@ def _patch_rule(p):
     need(len(p.get('find', '')) <= 2 * MOST_FIND, 'looks for too much')
 
 
+class Names:
+    """The lists of the schema. Those of the first types never grow, and say which fields an item needs. The others do,
+    and say which names this reader knows, and which types a change finds by a GUID, a number or a microcode"""
+
+    def __init__(self, defs):
+        self.first = frozenset(defs['first-type']['enum'])
+        self.first_with_subtype = frozenset(defs['first-type-with-subtype']['enum'])
+        self.types = frozenset(defs['type']['enum'])
+        self.kind_of = {name: kind for kind, names in defs['kinds-of-items']['properties'].items()
+                        for name in names['enum']}
+        self.regions = next(one['properties']['region']['enum'] for one in defs['item-name']['oneOf']
+                            if 'region' in one.get('properties', {}))
+        self._words = {(kind, field): frozenset(defs['line-' + kind]['properties'][field]['enum'])
+                       for kind, fields in WORDS.items() for field in fields}
+        self._subtypes = {name: frozenset(rule['then']['properties']['subtype']['enum'])
+                          for rule in defs['line-item']['allOf']
+                          if 'subtype' in rule.get('then', {}).get('properties', {})
+                          for name in rule['if']['properties']['type']['enum']}
+
+    def unknown(self, line):
+        """(field, name) for each name in a checked line that this reader doesn't know"""
+        kind = line['kind']
+        if kind == 'item' and line['type'] not in self.types:
+            yield 'type', line['type']  # Nobody can say then whether its subtype is known
+        elif kind == 'item' and line.get('subtype', 'unknown') not in self._subtypes.get(line['type'], ('unknown',)):
+            yield 'subtype', line['subtype']
+        yield from ((field, line[field]) for field in WORDS.get(kind, ())
+                    if field in line and line[field] not in self._words[kind, field])
+        yield from (('type', one['type']) for one in pointers(line) if one['type'] not in self.types)
+
+
 class Shapes:
     """The forms of all objects. A strict one is for changes, where nothing is skipped but what begins with x-"""
 
-    def __init__(self, defs, is_strict):
+    def __init__(self, names, is_strict):
         self.is_strict = is_strict
-        rules = [(r['if']['properties'].get('type', {}).get('enum'), r['then']) for r in defs['line-item']['allOf']
-                 if 'properties' in r['if'] and 'then' in r]
-        item_type = one_of(defs['type']['enum'])
-        self.packings = set(defs['line-item']['properties']['packing']['enum'])
-        self.subtypes = {name: set(then['properties']['subtype']['enum']) for names, then in rules
-                         if 'subtype' in then.get('properties', {}) for name in names or ()}
-        with_subtypes = next(set(names) for names, then in rules if then.get('required') == ['subtype'])
-        regions = next(one['properties']['region']['enum'] for one in defs['item-name']['oneOf']
-                       if 'region' in one.get('properties', {}))
+        item_type = one_of(names.types) if is_strict else NAME
         shape, guid, of_module, times = self.shape, {'guid': GUID}, {'module': FROM_ONE}, {'times': COUNT}
         file, range_ = shape({'sha256': SHA256, 'size': SIZE}), shape({'at': COUNT, 'size': COUNT})
         place, a_which = many(range_, MOST_RANGES), {'which': which}
         pointer = shape({'place': place, 'type': item_type}, {**guid, 'path': path})
         target = self.first_of({
-            'place': pointer, 'type': pointer, 'region': shape({'region': one_of(regions)}, a_which),
+            'place': pointer, 'type': pointer, 'region': shape({'region': one_of(names.regions)}, a_which),
             'volume': shape({'volume': GUID}, a_which), 'microcode': shape({'microcode': HEX}, a_which),
             'guid': shape(guid, {'number': BYTE, **a_which})})
         thing = shape({}, {'item': pointer, 'text': text}, _thing_rule)
@@ -289,37 +322,26 @@ class Shapes:
                            'name': text, 'text': text, 'packing': NAME, 'inner': range_,
                            'image_ranges': many(range_, 2), 'continues': pointer, 'address': HEX, 'microcode': HEX,
                            'coverage': coverage, 'info': text},
-                          _item_rule(with_subtypes)),
+                          _item_rule(names)),
             'message': shape(message, {'item': pointer}),
             'change': shape({'do': one_of('replace insert remove keep patch'), 'item': target},
                             {'part': one_of('body'), 'position': one_of('before after into'), 'file': file_name,
                              'sha256': SHA256, 'size': SIZE, 'bytes': BYTES, 'patches': many(patch, MOST_PATCHES)},
-                            _change_rule),
+                            _change_rule(names)),
             'remark': shape({'level': one_of('info error'), 'text': text}, {'line': FROM_ONE, 'items': many(pointer)}),
             'resolved': shape({'line': FROM_ONE, 'items': many(pointer)}),
-            'refusal': shape({'reason': one_of('build not-parsed other-tree new-message not-linked container '
-                                               'pfr-capsule')},
-                             {'error': one_of('no-such-item other-size overlapping items-dont-fill not-packable '
-                                              'no-room size-too-large places-change not-placeable has-to-stay '
-                                              'linked-two-ways other-boot-block other-unpacked-size '
-                                              'overwrites-itself unusable-stream needs-newer-version'),
-                              'missing': COUNT, 'tried': thing, 'in_the_way': thing, 'ways_out': text},
+            'refusal': shape({'reason': NAME},
+                             {'error': NAME, 'missing': COUNT, 'tried': thing, 'in_the_way': thing, 'ways_out': text},
                              _refusal_rule),
-            'question': shape({'risk': one_of('broken-hash unverified-hash recovery moved-target wrong-checksum '
-                                              'own-file start-order volume-version larger-window'),
-                               'text': text, 'allowed': boolean}, {'items': many(thing)}),
+            'question': shape({'risk': NAME, 'text': text, 'allowed': boolean}, {'items': many(thing)}),
             'note': shape({'text': text}, {'item': pointer}),
-            'log': shape({'result': one_of('changed not-packed copied kept right-now replaced packed moved grown '
-                                           'linked inserted removed not-linked unaligned renewed passed reordered '
-                                           'widened shrunk other-header new-version stays tried failed unchanged'),
-                          'text': text},
+            'log': shape({'result': NAME, 'text': text},
                          {'item': pointer, 'causes': many(pointer), 'written': many(range_),
                           'packed_size': FROM_ONE}),
             'module': shape({'id': FROM_ONE, 'role': one_of('main needed')},
                             {'item': pointer, 'text': text, 'wanted_for': GUID},
                             lambda m: only_if(m, 'wanted_for', m['role'] == 'needed')),
-            'call': shape({**of_module, 'what': one_of('entry notification handler'),
-                           'ending': one_of('returned loop waits fault limit reset exit')},
+            'call': shape({**of_module, 'what': one_of('entry notification handler'), 'ending': NAME},
                           {**guid, 'number': COUNT, 'status': HEX, 'status_name': NAME, 'address': HEX,
                            'reason': text}, _call_rule),
             'interface': shape({**guid, 'change': one_of('installed removed found called missing unmet waited-for '
@@ -327,9 +349,7 @@ class Shapes:
                                {**of_module, 'provider': FROM_ONE, 'function': COUNT, **times}),
             'variable': shape({**of_module, **guid, 'name': text, 'change': one_of('read missing written deleted')},
                               {'bytes': BYTES_OR_NONE}),
-            'handler': shape({**of_module, 'how': one_of('guid any software sleep io-trap timer gpi power-button '
-                                                         'standby-button usb'), 'function': HEX},
-                             {**guid, 'number': COUNT}, _handler_rule),
+            'handler': shape({**of_module, 'how': NAME, 'function': HEX}, {**guid, 'number': COUNT}, _handler_rule),
             'access': shape({**of_module, 'how': one_of('read write run'), 'where': one_of('outside buffer'),
                              'address': HEX, 'size': COUNT, 'from': HEX, **times}),
             'code': shape({'value': HEX}, {'code_type': HEX, 'port': HEX}, _code_rule),
@@ -379,11 +399,6 @@ class Shapes:
             if name not in check.fields:
                 need(name not in STRUCTURAL, 'can\'t have "%s" here' % name)
                 del line[name]
-        if line['kind'] == 'item':
-            if line.get('packing', 'unknown') not in self.packings:
-                line['packing'] = 'unknown'
-            if line.get('subtype', 'unknown') not in self.subtypes.get(line['type'], (line.get('subtype'), 'unknown')):
-                line['subtype'] = 'unknown'
 
 
 # Items
@@ -399,8 +414,12 @@ def size_of(item):
 class Tree:
     """The items of an image, by their paths. Each is checked against those before it"""
 
-    def __init__(self, image):
-        self.items, self.image = {}, (image['sha256'], image['size'])
+    def __init__(self, image, names):
+        self.items, self.image, self._names = {}, (image['sha256'], image['size']), names
+        # An item of an unknown type that can be a file, a section, a volume or microcode. A change that names its item
+        # by anything but the place can then mean another one than this reader finds
+        self.unclear = None
+        self._unknown = {}  # The nearest item of an unknown type around each, or itself, with no file between
         self.data_size = image['size']  # The end of the image and all inner so far
         self._by_place, self._inner_places, self._rests, self._index = {}, {}, [], None
         self._holders = {}  # The nearest item around each that has an inner, or None
@@ -426,9 +445,22 @@ class Tree:
             self._rests.append(item)
         self._by_place[name] = where
         self.items[where] = item
+        self._look_for_unclear(item)
         offsets, paths = self._below.setdefault(where.rpartition('.')[0], ([], []))
         offsets.append(item['place'][-1]['at'])
         paths.append(where)
+
+    def _look_for_unclear(self, item):
+        where, kind = item['path'], self._names.kind_of.get(item['type'])
+        around = self._unknown.get(where.rpartition('.')[0])
+        if item['type'] not in self._names.types:
+            if {'number', 'guid', 'microcode'} & set(item):
+                self.unclear = self.unclear or where
+            around = where
+        elif kind == 'section':
+            self.unclear = self.unclear or around
+        if around and kind != 'file':
+            self._unknown[where] = around
 
     def _check_around(self, item):
         where = item['path']
@@ -492,7 +524,7 @@ class Tree:
         if self._index is None:
             self._index = collections.defaultdict(list)
             for where, item in sorted(self.items.items(), key=lambda one: _order(one[0])):
-                for name in self._names(where, item):
+                for name in self._all_names(where, item):
                     self._index[name].append(where)
         if 'number' in target:
             name = 'section', target['guid'], target['number']
@@ -503,27 +535,27 @@ class Tree:
             name = kind, target[kind]
         return self._index.get(name, [])
 
-    def _names(self, where, item):
+    def _all_names(self, where, item):
         """All that a change can name an item by, but its place"""
-        kind, guid = item['type'], item.get('guid')
-        if kind == 'region':
+        kind, guid = self._names.kind_of.get(item['type']), item.get('guid')
+        if item['type'] == 'region':
             yield 'region', item['subtype']
         elif kind == 'volume' and guid:
             yield 'volume', guid
         elif kind == 'file' and guid:
             yield 'guid', guid
-        elif kind == 'section':
+        elif kind == 'section' and 'number' in item:
             around = where.rpartition('.')[0]
-            while around and self.items[around]['type'] != 'file':
+            while around and self._names.kind_of.get(self.items[around]['type']) != 'file':
                 around = around.rpartition('.')[0]
             guids = {self.items[around].get('guid')} if around else set()
             if item['number'] == 24:  # Such a section has a GUID to be found by
                 guids.add(guid)
             yield from (('section', one, item['number']) for one in guids if one)
-        elif 'microcode' in item:
+        elif kind == 'microcode' and 'microcode' in item:
             cpu = int(item['microcode'], 16)
             yield from {('microcode', cpu)} | (
-                {('microcode', (cpu >> 8) << 16 | 0xF00 | cpu & 0xFF)} if kind == 'amd-microcode' else set())
+                {('microcode', (cpu >> 8) << 16 | 0xF00 | cpu & 0xFF)} if item['type'] == 'amd-microcode' else set())
 
     def nearest(self, pointer):
         """The path of the item that a line of findings, an outcome or a run is about: the one that fits, or else the
@@ -579,8 +611,8 @@ class Reader:
     def __init__(self, image=None, tree=None, answered=None, schema=SCHEMA):
         self.image, self.tree, self.answered = image, tree, answered
         with open(schema, encoding='utf-8') as file:
-            defs = json.load(file)['$defs']
-        self._shapes = {is_strict: Shapes(defs, is_strict) for is_strict in (False, True)}
+            self._names = Names(json.load(file)['$defs'])
+        self._shapes = {is_strict: Shapes(self._names, is_strict) for is_strict in (False, True)}
 
     def read(self, file, data_name=None, has_folder=True):
         """([a Stream for each one in a binary file], why something behind the last one was not read, or ''). data_name
@@ -625,6 +657,11 @@ class Reader:
             return []
         return [(number, self._chosen(line) if line['kind'] == 'change' else [self.tree.nearest(one) for one in some])
                 for number, line in enumerate(stream.lines, 1) for some in [targets(line)] if some]
+
+    def unknown(self, stream):
+        """[(number, field, name)] for each name in the lines of an accepted stream that the schema doesn't have, and in
+        the objects that point to items. A program that sums up a report has to say that it doesn't know them"""
+        return [(number, *one) for number, line in enumerate(stream.lines, 1) for one in self._names.unknown(line)]
 
     def _chosen(self, change):
         fits, which_one = self.tree.find(change['item']), change['item'].get('which', 'all')
@@ -685,10 +722,9 @@ class Reader:
         need(content == 'changes' or not named or not self.tree or self.tree.image == self.image,
              'it points to items, and the image to look for them is not there')
 
-    @staticmethod
-    def _check_tree(start, lines, end, first, data_name):
+    def _check_tree(self, start, lines, end, first, data_name):
         need(end['exit'] == 'done', 'it was not finished, and does not say why')
-        tree = Tree(start['image'])
+        tree = Tree(start['image'], self._names)
         for place, line in enumerate(lines, first + 1):
             _at(place, tree.add if line['kind'] == 'item' else tree.check_message, line)
         tree.finish()
@@ -703,6 +739,8 @@ class Reader:
         if not (self.image and self.tree and self.tree.image == self.image):
             return
         for place, line in enumerate(lines, first + 1):
+            need('place' in line['item'] or not self.tree.unclear, 'line %d: the item %s has an unknown type, so what '
+                 'this change means is not clear' % (place, self.tree.unclear))
             target, count = line['item'], len(self.tree.find(line['item']))
             chosen = target.get('which')
             if line['do'] == 'patch' and 'number' in target and not chosen:

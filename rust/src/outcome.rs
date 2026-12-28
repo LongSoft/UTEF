@@ -56,6 +56,9 @@ impl<'a> Outcome<'a> {
             "refusal" => {
                 let is_build = line.always_fixed("reason")? == "build";
                 let error = line.maybe_fixed("error")?;
+                if error == Some("needs-version3") {
+                    return Err("error is not needs-version3 any more, but needs-newer-version".to_string());
+                }
                 if error.is_some() && !is_build {
                     return Err("error stands with another reason than build".to_string());
                 }

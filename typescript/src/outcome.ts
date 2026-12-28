@@ -16,6 +16,9 @@ function pointersOf(field: string, remarks: readonly { item?: Pointer | undefine
   return remarks.flatMap(({ item }) => listed(item));
 }
 
+/** What a draft called "needs-newer-version". It is no name of a later year, so it must not come back */
+const OLD_ERROR = 'needs-version3';
+
 export class Outcome implements Body {
   private readonly finder: Finder;
   private readonly hasList: boolean;
@@ -94,6 +97,9 @@ export class Outcome implements Body {
 
   private refusal(object: JsonObject): void {
     const read = outcomeLines.refusal.read(object, false);
+    if (read.error === OLD_ERROR) {
+      refuse(`only a draft had the error "${OLD_ERROR}"`);
+    }
     if (read.error !== undefined && read.reason !== 'build') {
       refuse('only the reason "build" has an "error"');
     }

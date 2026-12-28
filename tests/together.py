@@ -24,16 +24,21 @@ def choices(line, **fields):
 
 
 def items(schema):
-    subtypes = names.subtypes_of(schema)
-    for kind in schema['type']['enum']:
-        needed = {name for name, is_needed in (('subtype', kind in subtypes), ('number', kind in ('file', 'section')),
+    subtypes, first = names.subtypes_of(schema), schema['first-type']['enum']
+    with_subtype = schema['first-type-with-subtype']['enum']
+    for kind in (*schema['type']['enum'], names.UNKNOWN):
+        needed = {name for name, is_needed in (('subtype', kind in with_subtype),
+                                               ('number', kind in ('file', 'section')),
                                                ('microcode', kind in ('intel-microcode', 'amd-microcode')))
                                                if is_needed}
+        # A type can get its first subtype. One that version 1 didn't begin with can have all of them, or none
+        can_have = {'guid', 'name', 'subtype'} | ({'number', 'microcode'} if kind not in first else set())
         line = {'kind': 'item', 'path': '0.0', 'place': PLACE, 'type': kind, 'at': 0, 'header': 0, 'body': 1}
         for one, has in choices(line, subtype=subtypes.get(kind, ['unknown'])[0], number=1, microcode='0x1', guid=GUID,
                                 name='x'):
-            may_have = 'guid' not in has or kind in ('file', 'volume', 'section') and 'name' not in has
-            yield has - {'guid', 'name'} == needed and may_have, 'tree', one
+            has_right_guid = 'guid' not in has or 'name' not in has and (
+                kind in ('file', 'volume', 'section') or kind not in first)
+            yield needed <= has <= needed | can_have and has_right_guid, 'tree', one
 
 
 def changes(_):
@@ -65,12 +70,13 @@ def items_of_changes(_):
 
 
 def refusals(_):
-    for reason, error in itertools.product(('build', 'container'), ('no-room', 'size-too-large', 'not-packable')):
+    for reason, error in itertools.product(('build', 'container', names.UNKNOWN),
+                                           ('no-room', 'size-too-large', 'not-packable', names.UNKNOWN)):
         thing = {'text': 'x'}
         for one, has in choices({'kind': 'refusal', 'reason': reason}, error=error, missing=0, tried=thing,
                                 in_the_way=thing, ways_out='x'):
             is_right = ('error' not in has or reason == 'build') and (
-                'missing' not in has or 'error' in has and error != 'not-packable')
+                'missing' not in has or 'error' in has and error in ('no-room', 'size-too-large'))
             yield is_right, 'outcome', one
 
 
@@ -81,7 +87,8 @@ def modules(_):
 
 
 def calls(_):
-    for what, ending in itertools.product(('entry', 'notification', 'handler'), ('returned', 'loop', 'exit')):
+    for what, ending in itertools.product(('entry', 'notification', 'handler'),
+                                          ('returned', 'loop', 'exit', names.UNKNOWN)):
         for one, has in choices({'kind': 'call', 'module': 1, 'what': what, 'ending': ending}, guid=GUID, number=1,
                                 status='0x0', status_name='success', address='0x0', reason='x'):
             is_named = 'guid' in has if what == 'notification' else what == 'handler' or not has & {'guid', 'number'}
@@ -90,7 +97,7 @@ def calls(_):
 
 
 def handlers(schema):
-    for how in names.names_of(schema, 'handler', 'how'):
+    for how in (*names.names_of(schema, 'handler', 'how'), names.UNKNOWN):
         for one, has in choices({'kind': 'handler', 'module': 1, 'how': how, 'function': '0x0'}, guid=GUID, number=1):
             yield has == {'guid'} if how == 'guid' else 'guid' not in has, 'run', one
 

@@ -45,7 +45,7 @@ bool is_before(const Tree& tree, ItemIndex one, ItemIndex other) {
 ItemIndex locate_slowly(const Tree& tree, const std::vector<std::vector<Range>>& places, const Pointing& wanted) {
     for (std::size_t i = 0; i < tree.size(); ++i) {
         const Item& item = tree[static_cast<ItemIndex>(i)];
-        if (places[i] == wanted.place && item.type == wanted.type
+        if (places[i] == wanted.place && string_of(tree.name(item.type_name)) == wanted.type
             && (!wanted.has_guid || (item.has_guid && item.guid == wanted.guid))) {
             return static_cast<ItemIndex>(i);
         }
@@ -81,11 +81,12 @@ std::shared_ptr<Tree> random_tree(Dice& dice, unsigned& wrong) {
     std::string why;
     NewItem root;
     root.item.body = image.size;
+    root.type = literal("image");
     root.path = {0};
     root.place = {Range(0, image.size)};
     wrong += !tree->add(root, why);
     std::vector<std::vector<std::uint64_t>> paths = {{0}};
-    const std::vector<Type> types = {Type::Volume, Type::File, Type::Section, Type::Padding, Type::FreeSpace};
+    const std::vector<std::string> types = {"volume", "file", "section", "new-type", "newer-type"};
     for (int tries = 0; tries < 60; ++tries) {
         const ItemIndex parent = static_cast<ItemIndex>(dice.below(tree->size()));
         const Item& above = (*tree)[parent];
@@ -101,7 +102,8 @@ std::shared_ptr<Tree> random_tree(Dice& dice, unsigned& wrong) {
         }
         NewItem added;
         const std::uint64_t size = dice.below(3) ? dice.below(space.end() - begin + 1) : 0;
-        added.item.type = types[dice.below(types.size())];
+        const std::string& type = types[dice.below(types.size())];
+        added.type = view_of(type);
         added.item.at = begin;
         added.item.header = dice.below(2) ? 0 : dice.below(size + 1);
         added.item.body = size - added.item.header;
@@ -109,12 +111,13 @@ std::shared_ptr<Tree> random_tree(Dice& dice, unsigned& wrong) {
         added.place = in == NO_ITEM ? std::vector<Range>() : place_of(*tree, in);
         added.place.push_back(Range(begin - (in == NO_ITEM ? 0 : (*tree)[in].inner.at), size));
         if (dice.below(4) == 0 && tree->find_space(in, added.place[added.place.size() - 1]) == NO_ITEM) {
-            added.item.is_packed = added.item.has_inner = true;
+            added.packing = literal("xor");
+            added.item.has_inner = true;
             added.item.inner = Range(tree->size_of_data(), dice.below(12));
         }
         Pointing same;
         same.place = added.place;
-        same.type = added.item.type;
+        same.type = type;
         if (tree->find_exactly(same) != NO_ITEM) {
             continue;
         }
@@ -139,14 +142,14 @@ void test_against_the_slow_way() {
             places.push_back(place_of(*tree, static_cast<ItemIndex>(i)));
             Pointing exact;
             exact.place = places[i];
-            exact.type = (*tree)[static_cast<ItemIndex>(i)].type;
+            exact.type = string_of(tree->name((*tree)[static_cast<ItemIndex>(i)].type_name));
             wrong += finder.locate(exact) != i || tree->find_exactly(exact) != i;
         }
         for (int count = 0; count < 200; ++count) {
             // The place of an item with its last range altered, or cut off, or with one more
             Pointing wanted;
             wanted.place = places[dice.below(places.size())];
-            wanted.type = Type::Image;
+            wanted.type = "image";
             const std::uint64_t what = dice.below(4);
             if (what == 0) {
                 wanted.place.push_back(Range(dice.below(14), dice.below(4)));

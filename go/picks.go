@@ -15,6 +15,8 @@ type picks struct {
 	volumes   map[string][]int
 	regions   map[string][]int
 	microcode map[uint64][]int
+
+	unclear int // An item that could be or hide what a change means, as nobody knows its type. Or -1
 }
 
 type sectionKey struct {
@@ -24,34 +26,43 @@ type sectionKey struct {
 
 const freeformSection = 24 // A section of this type has a GUID of its own that a change can name
 
+// newPicks stops at the first unclear item, as only the places of items are of use then.
 func newPicks(items []Item, sorted []int32) *picks {
-	p := &picks{map[string][]int{}, map[sectionKey][]int{}, map[string][]int{}, map[string][]int{}, map[uint64][]int{}}
-	files := make([]int, len(items)) // The nearest file above each item, or -1
+	p := &picks{map[string][]int{}, map[sectionKey][]int{}, map[string][]int{}, map[string][]int{}, map[uint64][]int{},
+		-1}
+	above := make([]int, len(items)) // The nearest item above each that is a file or of an unknown type, or -1
 	for _, index := range sorted {
 		i := int(index)
 		item := &items[i]
-		files[i] = -1
+		above[i] = -1
 		if item.Parent >= 0 {
-			if files[i] = files[item.Parent]; items[item.Parent].Type == "file" {
-				files[i] = item.Parent
+			if kind := items[item.Parent].kind; kind.isFile || kind == unknownType {
+				above[i] = item.Parent
+			} else {
+				above[i] = above[item.Parent]
 			}
 		}
-		switch item.Type {
-		case "file":
+		switch kind := item.kind; {
+		case kind == unknownType && (item.HasNumber || item.GUID != "" || item.Microcode != ""):
+			p.unclear = i
+			return p
+		case kind.isSection && above[i] >= 0 && items[above[i]].kind == unknownType:
+			p.unclear = above[i]
+			return p
+		case kind.isFile:
 			p.files[item.GUID] = append(p.files[item.GUID], i)
-		case "volume":
+		case kind.isVolume:
 			p.volumes[item.GUID] = append(p.volumes[item.GUID], i)
-		case "region":
-			p.regions[item.Subtype] = append(p.regions[item.Subtype], i)
-		case "section":
-			p.addSection(items, i, files[i])
-		}
-		if item.kind.isMicrocode {
+		case kind.isSection && item.HasNumber: // A later kind of section can come without
+			p.addSection(items, i, above[i])
+		case kind.isMicrocode && item.Microcode != "":
 			id := parseAddress(item.Microcode)
 			p.microcode[id] = append(p.microcode[id], i)
 			if long, ok := longID(id); ok && item.Type == "amd-microcode" {
 				p.microcode[long] = append(p.microcode[long], i)
 			}
+		case item.Type == "region":
+			p.regions[item.Subtype] = append(p.regions[item.Subtype], i)
 		}
 	}
 	return p
@@ -84,37 +95,46 @@ func longID(id uint64) (uint64, bool) {
 }
 
 // Pick returns the indexes of all items that the item of a change means, before its which is looked at. The value has
-// to be checked, and the result must not be changed.
-func (t *Tree) Pick(item *Value) []int {
+// to be checked, and the result must not be changed. There is an error if no place names the item, and one in the tree
+// has an unknown type and could be what is meant, or hide it.
+func (t *Tree) Pick(item *Value) ([]int, error) {
 	if isPointing(item) {
 		if i := t.Find(item.Pointer()); i >= 0 {
-			return []int{i}
+			return []int{i}, nil
 		}
-		return nil
+		return nil, nil
 	}
 	if t.picks == nil {
 		t.picks = newPicks(t.Items, t.order().sorted)
 	}
+	if t.picks.unclear >= 0 {
+		unclear := &t.Items[t.picks.unclear]
+		return nil, fmt.Errorf("only a place tells what a change means, as the item %s of the tree has the type %s, "+
+			"which this reader doesn't know", show(unclear.Path), show(unclear.Type))
+	}
 	guid, number := item.Field("guid"), item.Field("number")
 	switch {
 	case number != nil:
-		return t.picks.sections[sectionKey{guid.Text(), uint8(number.number)}]
+		return t.picks.sections[sectionKey{guid.Text(), uint8(number.number)}], nil
 	case guid != nil:
-		return t.picks.files[guid.text]
+		return t.picks.files[guid.text], nil
 	case item.Field("volume") != nil:
-		return t.picks.volumes[item.Field("volume").text]
+		return t.picks.volumes[item.Field("volume").text], nil
 	case item.Field("region") != nil:
-		return t.picks.regions[item.Field("region").text]
+		return t.picks.regions[item.Field("region").text], nil
 	case item.Field("microcode") != nil:
-		return t.picks.microcode[parseAddress(item.Field("microcode").text)]
+		return t.picks.microcode[parseAddress(item.Field("microcode").text)], nil
 	}
-	return nil
+	return nil, nil
 }
 
 // meant returns the items that a change is about, or an error if another number of them fits than it needs. A patch by
 // GUID without which is the only change that can fit nothing, as one list can be for several images.
 func (t *Tree) meant(item *Value, isPatch bool) ([]int, error) {
-	fit := t.Pick(item)
+	fit, err := t.Pick(item)
+	if err != nil {
+		return nil, err
+	}
 	if field := item.Field("which"); field != nil {
 		which, _ := parseWhich(field.text)
 		if which.all && len(fit) > 0 {

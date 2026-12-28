@@ -1,53 +1,60 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! The fixed names, taken out of the JSON Schema that ships with the text.
+//! The names known so far, taken out of the JSON Schema that ships with the text.
 //!
 //! The schema is only read for its lists. What a reader refuses beyond them is in the text and so in the code.
+//!
+//! The lists of the types that version 1 was published with never change, and say which fields an item needs. The
+//! lists of all types and of their kinds grow, and only say what this reader has heard of.
 
 use crate::json::{self, Object, Value};
 use std::collections::{HashMap, HashSet};
 
 const SCHEMA: &str = include_str!("../../schema/utef.schema.json");
 
-/// The name that a reader takes for a `subtype` or `packing` it doesn't know
-pub const UNKNOWN: &str = "unknown";
-
-/// A type of items, as its position in the schema's list
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct TypeId(u16);
-
-/// What the schema says about a type of items
-#[derive(Debug, Default)]
-pub struct ItemType {
-    /// Its fixed name
-    pub name: String,
-    /// The names of its subtypes. A type without any has no `subtype`, all others always have one.
-    pub subtypes: Vec<String>,
-    /// Whether it always carries `number`, which no other type does
-    pub has_number: bool,
-    /// Whether it may carry `guid`
-    pub may_have_guid: bool,
-    /// Whether it always carries `microcode`, which no other type does
-    pub has_microcode: bool,
+/// What a change finds by a GUID, a number or a microcode
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A file, by its GUID
+    File,
+    /// A section, by its number and a GUID
+    Section,
+    /// A volume, by its GUID
+    Volume,
+    /// An update of microcode, by its CPU ID
+    Microcode,
 }
 
-/// All fixed names of version 1
+/// Whether the items of a type have a field
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    /// Each has it
+    Always,
+    /// Some have it
+    Maybe,
+    /// None has it
+    Never,
+}
+
+/// Fields of an item, with whether it has them
+pub type Needs = [(&'static str, Need); 4];
+
+/// What is known of a type of items
+#[derive(Debug, Default)]
+pub struct ItemType {
+    /// What its items are, if a change can find them by more than their place
+    pub kind: Option<Kind>,
+    /// The names of its subtypes. An item can have another one.
+    pub subtypes: HashSet<String>,
+    /// The fields that only some types have. This is there for the types that version 1 was published with, as no rule
+    /// ties these fields to any other type.
+    pub needs: Option<Needs>,
+}
+
+/// All names that the schema lists
 pub struct Names {
     /// By the path of the object in the schema, such as `line-item/coverage`, and then by the field
     sets: HashMap<String, HashMap<String, HashSet<String>>>,
-    types: Vec<ItemType>,
-    ids: HashMap<String, TypeId>,
-    /// The type `file`
-    pub file: TypeId,
-    /// The type `section`
-    pub section: TypeId,
-    /// The type `volume`
-    pub volume: TypeId,
-    /// The type `region`
-    pub region: TypeId,
-    /// The type `intel-microcode`
-    pub intel_microcode: TypeId,
-    /// The type `amd-microcode`
-    pub amd_microcode: TypeId,
+    types: HashMap<String, ItemType>,
 }
 
 impl Names {
@@ -55,36 +62,33 @@ impl Names {
     pub fn load() -> Result<Self, String> {
         // The profile knows no line feed between tokens, and JSON none inside of them
         let schema = json::parse(SCHEMA.trim_end().replace(['\n', '\r'], " ").as_bytes())?;
-        let definitions = object(schema.get("$defs"), "$defs")?;
+        Self::read(object(schema.get("$defs"), "$defs")?)
+    }
+
+    fn read(definitions: &Object) -> Result<Self, String> {
         let mut sets = HashMap::new();
         for (name, definition) in definitions.iter() {
             collect(name, object(Some(definition), name)?, &mut sets);
         }
-        let names = strings(object(definitions.get("type"), "type")?.get("enum"));
-        let ids: HashMap<String, TypeId> =
-            names.iter().enumerate().map(|(i, name)| (name.clone(), TypeId(i as u16))).collect();
-        let id = |name: &str| ids.get(name).copied().ok_or(format!("the schema has no type {name}"));
-        let mut types: Vec<ItemType> =
-            names.iter().map(|name| ItemType { name: name.clone(), ..ItemType::default() }).collect();
-        let item = object(definitions.get("line-item"), "line-item")?;
-        for rule in list(item.get("allOf")) {
-            read_rule(rule, &ids, &mut types)?;
+        let types = names_in(definitions, &["type", "enum"])?;
+        let mut types: HashMap<String, ItemType> =
+            types.into_iter().map(|name| (name, ItemType::default())).collect();
+        let with_subtype = names_in(definitions, &["first-type-with-subtype", "enum"])?;
+        for name in names_in(definitions, &["first-type", "enum"])? {
+            let needs = needs_of(&name, with_subtype.contains(&name));
+            listed(&mut types, &name)?.needs = Some(needs);
         }
-        let has_unknown = |one: &ItemType| one.subtypes.is_empty() || one.subtypes.iter().any(|name| name == UNKNOWN);
-        if let Some(one) = types.iter().find(|one| !has_unknown(one)) {
-            return Err(format!("the subtypes of {} in the schema have no {UNKNOWN}", one.name));
+        for (field, kind) in [
+            ("file", Kind::File), ("section", Kind::Section), ("volume", Kind::Volume), ("microcode", Kind::Microcode),
+        ] {
+            for name in names_in(definitions, &["kinds-of-items", "properties", field, "enum"])? {
+                listed(&mut types, &name)?.kind = Some(kind);
+            }
         }
-        Ok(Self {
-            file: id("file")?,
-            section: id("section")?,
-            volume: id("volume")?,
-            region: id("region")?,
-            intel_microcode: id("intel-microcode")?,
-            amd_microcode: id("amd-microcode")?,
-            sets,
-            types,
-            ids,
-        })
+        for rule in list(object(definitions.get("line-item"), "line-item")?.get("allOf")) {
+            read_subtypes(rule, &mut types)?;
+        }
+        Ok(Self { sets, types })
     }
 
     /// Whether the schema lists this value for the field of an object
@@ -92,28 +96,35 @@ impl Names {
         self.sets.get(set).and_then(|fields| fields.get(field)).is_some_and(|values| values.contains(value))
     }
 
-    /// The type with this fixed name
-    pub fn type_id(&self, name: &str) -> Option<TypeId> {
-        self.ids.get(name).copied()
+    /// What is known of the type with this name, or none for one that this reader doesn't know
+    pub fn item_type(&self, name: &str) -> Option<&ItemType> {
+        self.types.get(name)
     }
 
-    /// What is known of a type
-    pub fn item_type(&self, id: TypeId) -> &ItemType {
-        // Ids come from the list itself, so that the first type is never taken for another one
-        self.types.get(usize::from(id.0)).unwrap_or(&self.types[0])
+    /// Whether the items of a type are of this kind
+    pub fn is_kind(&self, name: &str, kind: Kind) -> bool {
+        self.item_type(name).is_some_and(|one| one.kind == Some(kind))
     }
+}
 
-    /// The position of a subtype in the list of its type. One that isn't in it is taken as `unknown`.
-    pub fn subtype(&self, id: TypeId, name: &str) -> u16 {
-        let subtypes = &self.item_type(id).subtypes;
-        let find = |wanted: &str| subtypes.iter().position(|one| one == wanted);
-        find(name).or_else(|| find(UNKNOWN)).unwrap_or_default() as u16
-    }
+/// The fields of one of the first types. The text names those with a number, a GUID or a microcode, and they stay what
+/// they are when the schema learns of more types that are files, sections, volumes or microcode.
+fn needs_of(name: &str, has_subtype: bool) -> Needs {
+    use Need::{Always, Maybe, Never};
+    let (number, guid, microcode) = match name {
+        "file" | "section" => (Always, Maybe, Never),
+        "volume" => (Never, Maybe, Never),
+        "intel-microcode" | "amd-microcode" => (Never, Never, Always),
+        _ => (Never, Never, Never),
+    };
+    // A type without subtypes can get its first one
+    let subtype = if has_subtype { Always } else { Maybe };
+    [("subtype", subtype), ("number", number), ("guid", guid), ("microcode", microcode)]
+}
 
-    /// The name of a subtype
-    pub fn subtype_name(&self, id: TypeId, subtype: u16) -> &str {
-        self.item_type(id).subtypes.get(usize::from(subtype)).map_or(UNKNOWN, String::as_str)
-    }
+/// The type that a rule of the schema is about, which has to be in the list of all types
+fn listed<'a>(types: &'a mut HashMap<String, ItemType>, name: &str) -> Result<&'a mut ItemType, String> {
+    types.get_mut(name).ok_or_else(|| format!("the schema has a rule for the type {name}, which it doesn't list"))
 }
 
 fn object<'a>(value: Option<&'a Value>, name: &str) -> Result<&'a Object, String> {
@@ -149,6 +160,15 @@ fn inside<'a>(object: &'a Object, path: &[&str]) -> Option<&'a Value> {
     object.get(last)
 }
 
+/// A list that has to be there and to have names in it
+fn names_in(object: &Object, path: &[&str]) -> Result<Vec<String>, String> {
+    let names = strings(inside(object, path));
+    match names.is_empty() {
+        true => Err(format!("the schema has no names in {}", path.join("/"))),
+        false => Ok(names),
+    }
+}
+
 /// Finds the lists of values of all fields of an object, and of the objects in its fields
 fn collect(path: &str, schema: &Object, sets: &mut HashMap<String, HashMap<String, HashSet<String>>>) {
     if let Some(Value::Object(properties)) = schema.get("properties") {
@@ -168,19 +188,12 @@ fn collect(path: &str, schema: &Object, sets: &mut HashMap<String, HashMap<Strin
     }
 }
 
-/// The schema says in conditions on `type` which types have a field, and which subtypes they have
-fn read_rule(rule: &Value, ids: &HashMap<String, TypeId>, types: &mut [ItemType]) -> Result<(), String> {
+/// The schema says in conditions on `type` which subtypes a type has
+fn read_subtypes(rule: &Value, types: &mut HashMap<String, ItemType>) -> Result<(), String> {
     let Value::Object(rule) = rule else { return Ok(()) };
-    let names = strings(inside(rule, &["if", "properties", "type", "enum"]));
-    let others_have_no = |field: &str| inside(rule, &["else", "properties", field]) == Some(&Value::Boolean(false));
     let subtypes = strings(inside(rule, &["then", "properties", "subtype", "enum"]));
-    for name in names {
-        let of = ids.get(&name).and_then(|id| types.get_mut(usize::from(id.0)));
-        let of = of.ok_or(format!("the schema has a rule for the type {name}, which it doesn't list"))?;
-        of.has_number |= others_have_no("number");
-        of.may_have_guid |= others_have_no("guid");
-        of.has_microcode |= others_have_no("microcode");
-        of.subtypes.extend(subtypes.iter().cloned());
+    for name in strings(inside(rule, &["if", "properties", "type", "enum"])) {
+        listed(types, &name)?.subtypes.extend(subtypes.iter().cloned());
     }
     Ok(())
 }
@@ -189,19 +202,59 @@ fn read_rule(rule: &Value, ids: &HashMap<String, TypeId>, types: &mut [ItemType]
 mod tests {
     use super::*;
 
+    fn with(names: &Names, has: impl Fn(&ItemType) -> bool) -> Vec<&str> {
+        let mut found: Vec<&str> = names.types.iter().filter(|(_, one)| has(one)).map(|(name, _)| &name[..]).collect();
+        found.sort_unstable();
+        found
+    }
+
     #[test]
     fn takes_the_types_out_of_the_schema() {
         let names = Names::load().unwrap();
-        let with = |has: fn(&ItemType) -> bool| -> Vec<&str> {
-            names.types.iter().filter(|one| has(one)).map(|one| one.name.as_str()).collect()
+        let needs = |field: &'static str, need: Need| {
+            with(&names, |one| one.needs.is_some_and(|needs| needs.contains(&(field, need))))
         };
-        assert_eq!(with(|one| one.has_number), ["file", "section"]);
-        assert_eq!(with(|one| one.may_have_guid), ["volume", "file", "section"]);
-        assert_eq!(with(|one| one.has_microcode), ["intel-microcode", "amd-microcode"]);
-        assert!(with(|one| one.subtypes.is_empty()).contains(&"free-space"));
-        assert!(names.type_id("no-such-type").is_none());
-        assert_eq!(names.subtype_name(names.file, names.subtype(names.file, "dxe-driver")), "dxe-driver");
-        assert_eq!(names.subtype_name(names.file, names.subtype(names.file, "of-a-later-program")), UNKNOWN);
+        assert_eq!(needs("number", Need::Always), ["file", "section"]);
+        assert_eq!(needs("guid", Need::Maybe), ["file", "section", "volume"]);
+        assert_eq!(needs("microcode", Need::Always), ["amd-microcode", "intel-microcode"]);
+        assert!(needs("number", Need::Maybe).is_empty() && needs("guid", Need::Always).is_empty());
+        assert!(needs("subtype", Need::Always).contains(&"file") && needs("subtype", Need::Never).is_empty());
+        assert!(needs("subtype", Need::Maybe).contains(&"free-space"));
+        assert!(names.item_type("no-such-type").is_none());
+        let file = names.item_type("file").unwrap();
+        assert!(file.subtypes.contains("dxe-driver") && !file.subtypes.contains("of-a-later-program"));
+        assert!(names.is_kind("file", Kind::File) && names.is_kind("amd-microcode", Kind::Microcode));
+        assert!(!names.is_kind("file", Kind::Section) && !names.is_kind("no-such-type", Kind::File));
+    }
+
+    /// A small schema with these types, of which only `file`, `volume` and `free-space` are first ones
+    fn read(types: &str, files: &str) -> Result<Names, String> {
+        let first = r#""first-type":{"enum":["file","volume","free-space"]}"#;
+        let first = format!(r#"{first},"first-type-with-subtype":{{"enum":["file"]}}"#);
+        let kinds = r#""section":{"enum":["section"]},"volume":{"enum":["volume"]},"microcode":{"enum":["volume"]}"#;
+        let kinds = format!(r#""kinds-of-items":{{"properties":{{"file":{{"enum":[{files}]}},{kinds}}}}}"#);
+        let rule = r#""if":{"properties":{"type":{"enum":["free-space"]}}}"#;
+        let rule = format!(r#"{{{rule},"then":{{"properties":{{"subtype":{{"enum":["a"]}}}}}}}}"#);
+        let text = format!(r#"{{"type":{{"enum":[{types}]}},{first},{kinds},"line-item":{{"allOf":[{rule}]}}}}"#);
+        Names::read(&json::parse(text.as_bytes()).unwrap())
+    }
+
+    #[test]
+    fn lists_that_grow_and_lists_that_do_not_are_apart() {
+        let types = r#""file","volume","free-space","section","later-file""#;
+        let names = read(types, r#""file","later-file""#).unwrap();
+        // One that came later is a file, but no rule says which fields it has
+        assert!(names.is_kind("later-file", Kind::File));
+        assert_eq!(with(&names, |one| one.needs.is_none()), ["later-file", "section"]);
+        // The first subtype of a type doesn't make it one that always has a subtype
+        let free_space = names.item_type("free-space").unwrap();
+        assert!(free_space.subtypes.contains("a") && free_space.needs == Some(needs_of("free-space", false)));
+        // A file that isn't one of the kind any more keeps its fields
+        let names = read(types, r#""later-file""#).unwrap();
+        assert!(!names.is_kind("file", Kind::File));
+        assert_eq!(names.item_type("file").unwrap().needs, Some(needs_of("file", true)));
+        assert!(read(types, r#""other-file""#).is_err_and(|why| why.contains("other-file")));
+        assert!(read(types, "").is_err() && read(r#""file""#, r#""file""#).is_err());
     }
 
     #[test]
@@ -223,6 +276,6 @@ mod tests {
             assert!(!names.has(set, field, "no-such-name"));
         }
         assert!(!names.has("line-remark", "level", "warning"));
-        assert!(!names.has("item-name", "region", UNKNOWN));
+        assert!(!names.has("item-name", "region", "unknown"));
     }
 }

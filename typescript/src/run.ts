@@ -3,7 +3,7 @@ import { listed, unknownKind } from './body.ts';
 import type { Body, Finder } from './body.ts';
 import type { JsonObject } from './json.ts';
 import { runLines } from './lines.ts';
-import { refuse } from './refusal.ts';
+import { refuse, show } from './refusal.ts';
 
 /** Checks that a field is there exactly if its condition holds */
 function check(name: string, value: unknown, isNeeded: boolean, condition: string): void {
@@ -90,8 +90,9 @@ export class Run implements Body {
     const read = runLines.call.read(object, false);
     this.named(read.module);
     const hasReturned = read.ending === 'returned';
-    check('status', read.status, hasReturned, `with the ending "${read.ending}"`);
-    check('reason', read.reason, !hasReturned, `with the ending "${read.ending}"`);
+    const condition = `with the ending ${show(read.ending)}`;
+    check('status', read.status, hasReturned, condition);
+    check('reason', read.reason, !hasReturned, condition);
     if (read.status_name !== undefined && !hasReturned) {
       refuse('"status_name" can only be there with "status"');
     }
@@ -106,7 +107,7 @@ export class Run implements Body {
   private handler(object: JsonObject): void {
     const { module, how, guid, number } = runLines.handler.read(object, false);
     this.named(module);
-    check('guid', guid, how === 'guid', `with how "${how}"`);
+    check('guid', guid, how === 'guid', `with how ${show(how)}`);
     if (how === 'guid' && number !== undefined) {
       refuse('a handler with a GUID has no "number"');
     }

@@ -284,6 +284,95 @@ static void test_selection(void)
     doc_free(&d);
 }
 
+/* A tree with one more item, or up to three of which each lies in the one before. An unknown type that could be a file,
+   a section, a volume or microcode leaves only places to name items by */
+static void test_unclear_trees(void)
+{
+    static const struct {
+        const char *U_NONNULL around;
+        const char *U_NONNULL inside; /* Empty if there is none */
+        const char *U_NONNULL deepest; /* The same */
+        int is_unclear;
+    } cases[] = {
+        {"other", "", "", 0},
+        {"other\",\"subtype\":\"bios\",\"name\":\"a", "", "", 0},
+        {"other\",\"number\":0,\"x-\":\"", "", "", 1},
+        {"other\",\"guid\":\"" GUID("5"), "", "", 1},
+        {"other\",\"microcode\":\"0x0", "", "", 1},
+        {"region\",\"subtype\":\"other", "", "", 0},
+        {"other", PADDING, "", 0},
+        {"other", VOLUME, "", 0},
+        {"other", RAW_FILE, "", 0},
+        {"other", SECTION("16"), "", 1},
+        {"other", PADDING, SECTION("16"), 1},
+        {"other", "another", SECTION("16"), 1},
+        {"other", RAW_FILE, SECTION("16"), 0},
+        {RAW_FILE, "other", SECTION("16"), 1},
+        {"sound", SECTION("16"), "", 0},
+        {PADDING, "other\",\"guid\":\"" GUID("5"), "", 1},
+        {RAW_FILE, "other", "", 0}};
+    static const char *const by_key[] = {"\"guid\":\"" GUID("1") "\"", "\"guid\":\"" GUID("1") "\",\"number\":16",
+        "\"volume\":\"" GUID("9") "\"", "\"region\":\"me\"", "\"microcode\":\"0xa210\"",
+        "\"guid\":\"" GUID("1") "\",\"which\":\"all\""};
+    static const char *const by_place[] = {"\"place\":[{\"at\":10,\"size\":100}],\"type\":\"file\"",
+        "\"place\":[{\"at\":10,\"size\":100}],\"type\":\"file\",\"guid\":\"" GUID("1") "\"",
+        "\"place\":[{\"at\":10,\"size\":20}],\"type\":\"section\""};
+    doc d = {NULL, 0, 0};
+    size_t i, j;
+    for (i = 0; i < sizeof cases / sizeof *cases; i++) {
+        holds held = nothing;
+        utef_tree *tree;
+        doc_clear(&d);
+        start(&d, "tree", 1000, "");
+        item(&d, "0", PADDING, 0, 0, 1000, "0+1000", "");
+        item(&d, "0.0", VOLUME, 0, 0, 300, "0+300", HAS(GUID("9")));
+        item(&d, "0.0.0", RAW_FILE, 10, 0, 100, "10+100", HAS(GUID("1")));
+        item(&d, "0.0.0.0", SECTION("16"), 10, 0, 20, "10+20", "");
+        item(&d, "0.1", "region\",\"subtype\":\"me", 300, 0, 100, "300+100", "");
+        item(&d, "0.2", "intel-microcode\",\"microcode\":\"0xa210", 400, 0, 100, "400+100", "");
+        item(&d, "0.3", cases[i].around, 500, 0, 100, "500+100", "");
+        if (cases[i].inside[0] != 0)
+            item(&d, "0.3.0", cases[i].inside, 510, 0, 10, "510+10", "");
+        if (cases[i].deepest[0] != 0)
+            item(&d, "0.3.0.0", cases[i].deepest, 510, 0, 5, "510+5", "");
+        end(&d, "done");
+        tree = tree_of(&d);
+        CHECK(tree != NULL);
+        held.tree = tree;
+        for (held.has_image = 0; held.has_image < 2; held.has_image++) {
+            for (j = 0; j < sizeof by_key / sizeof *by_key; j++) {
+                static const char *const found[] = {"0.0.0", "0.0.0.0", "0.0", "0.1", "0.2", "0.0.0"};
+                char answer[40];
+                doc_clear(&d);
+                start(&d, "changes", -1, "");
+                doc_add(&d, "{\"kind\":\"change\"," REMOVE "\"item\":{%s}}\n", by_key[j]);
+                end(&d, "");
+                print_into(answer, sizeof answer, held.has_image ? "changes 2:%s" : "changes", found[j]);
+                if (cases[i].is_unclear && held.has_image) /* Without the image nothing is looked for */
+                    REFUSE(&d, &held, "only a place is clear");
+                else
+                    EXPECT(&d, &held, AS_WORDS(answer));
+            }
+            for (j = 0; j < sizeof by_place / sizeof *by_place; j++) {
+                doc_clear(&d);
+                start(&d, "changes", 1000, "");
+                doc_add(&d, "{\"kind\":\"change\"," REMOVE "\"item\":{%s}}\n", by_place[j]);
+                end(&d, "");
+                EXPECT(&d, &held, !held.has_image ? "changes" : j == 2 ? "changes 2:0.0.0.0" : "changes 2:0.0.0");
+            }
+            /* A list names no unknown type, even if the tree has it */
+            doc_clear(&d);
+            start(&d, "changes", 1000, "");
+            doc_add(&d, "{\"kind\":\"change\"," REMOVE
+                    "\"item\":{\"place\":[{\"at\":500,\"size\":100}],\"type\":\"other\"}}\n");
+            end(&d, "");
+            REFUSE(&d, &held, "not known here");
+        }
+        utef_tree_free(tree);
+    }
+    doc_free(&d);
+}
+
 static void put_patches(doc *U_NONNULL d, int lines, int patches, size_t find)
 {
     int i, j;
@@ -328,5 +417,6 @@ void test_changes(void)
     test_starts_and_ends();
     test_payload_without_folder();
     test_selection();
+    test_unclear_trees();
     test_many_patches();
 }

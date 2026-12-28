@@ -7,6 +7,11 @@ import os
 import re
 import sys
 
+# Which of the types that version 1 was published with have these fields. That never changes, whatever kinds-of-items
+# and the rules for writers say about later types
+FIELDS_OF_FIRST = {'number': ['file', 'section'], 'guid': ['file', 'section', 'volume'],
+                   'microcode': ['intel-microcode', 'amd-microcode']}
+KINDS = ['file', 'section', 'volume', 'microcode']
 MARK = '/* SPDX-License-Identifier: BSD-2-Clause */\n/* Made by make_names.py from the schema. Do not edit */\n'
 
 
@@ -34,31 +39,34 @@ def lists_of(schema):
             ('parts', 'PART', of('change', 'part')), ('positions', 'POSITION', of('change', 'position')),
             ('regions', 'REGION', region['properties']['region']['enum']),
             ('reasons', 'REASON', of('refusal', 'reason')),
-            ('errors', 'ERROR', of('refusal', 'error')), ('risks', 'RISK', of('question', 'risk')),
-            ('results', 'RESULT', of('log', 'result')), ('roles', 'ROLE', of('module', 'role')),
+            ('errors', 'ERROR', of('refusal', 'error')), ('roles', 'ROLE', of('module', 'role')),
             ('whats', 'WHAT', of('call', 'what')), ('endings', 'ENDING', of('call', 'ending')),
             ('interface_changes', 'INTERFACE', of('interface', 'change')),
             ('variable_changes', 'VARIABLE', of('variable', 'change')), ('hows', 'HOW', of('handler', 'how')),
             ('access_hows', 'ACCESS', of('access', 'how')), ('wheres', 'WHERE', of('access', 'where'))]
 
 
-def rules_of(schema):
-    """{what the types with a rule have: the types}, and {type: its subtypes}"""
-    having, subtypes = {}, {}
-    for rule in schema['$defs']['line-item']['allOf']:
-        types = rule['if'].get('properties', {}).get('type', {}).get('enum')
-        if not types:
-            continue
-        for field, allowed in rule.get('else', {}).get('properties', {}).items():
-            if allowed is False:
-                having[field] = types
-        for name in types:
-            names = rule.get('then', {}).get('properties', {}).get('subtype', {}).get('enum')
-            if names:
-                subtypes[name] = sorted(names)
-    if set(having) != {'number', 'guid', 'subtype', 'microcode'} or set(having['subtype']) != set(subtypes):
+def flags_of(schema):
+    """{type: the flags for its fields}, and {type: the flag for what it is}, both without the types that have none"""
+    defs = schema['$defs']
+    first, kinds = defs['first-type']['enum'], defs['kinds-of-items']['properties']
+    fields = {**FIELDS_OF_FIRST, 'subtype': defs['first-type-with-subtype']['enum']}
+    rules = {name: ['HAS_RULES'] + ['HAS_' + field.upper() for field in fields if name in fields[field]]
+             for name in first}
+    known = {name for names in fields.values() for name in names}
+    if set(kinds) != set(KINDS) or not known <= set(first) or not set(first) <= set(defs['type']['enum']):
         sys.exit('The schema says something new about the types of items')
-    return having, subtypes
+    return rules, {name: 'IS_' + kind.upper() for kind in KINDS for name in kinds[kind]['enum']}
+
+
+def subtypes_of(schema):
+    """{type: its subtypes}"""
+    subtypes = {}
+    for rule in schema['$defs']['line-item']['allOf']:
+        names = rule.get('then', {}).get('properties', {}).get('subtype', {}).get('enum')
+        if names:
+            subtypes.update(dict.fromkeys(rule['if']['properties']['type']['enum'], sorted(names)))
+    return subtypes
 
 
 def array(name, names):
@@ -74,16 +82,24 @@ def array(name, names):
 
 def made(schema):
     """The text of names.h and of names.c"""
-    lists, (having, subtypes) = lists_of(schema), rules_of(schema)
+    lists, (rules, kinds), subtypes = lists_of(schema), flags_of(schema), subtypes_of(schema)
     head = [MARK, '#ifndef UTEF_NAMES_H\n#define UTEF_NAMES_H\n\n#include "input.h"\n\n'
             '/* A set of fixed names in the order of their bytes. The number of a name is its place in it */\n'
             'typedef struct utef_names {\n    const char *U_NONNULL const *U_COUNTED_BY(count) U_NONNULL names;\n'
-            '    size_t count;\n} utef_names;\n\n#define HAS_NUMBER 1\n#define HAS_GUID 2\n#define HAS_MICROCODE 4\n\n'
-            '/* What the items of a type have. One without subtypes has a count of 0 */\n'
-            'typedef struct utef_type {\n    utef_names subtypes;\n    unsigned has;\n} utef_type;\n\n'
+            '    size_t count;\n} utef_names;\n\n'
+            '/* Which fields the items of a type have. There are rules only for the types that version 1 was\n'
+            '   published with, and they never change */\n'
+            '#define HAS_RULES 1\n#define HAS_NUMBER 2\n#define HAS_GUID 4\n#define HAS_MICROCODE 8\n'
+            '#define HAS_SUBTYPE 16\n\n'
+            '/* What a change finds the items of a type as. Later types can be one of these too */\n'
+            '#define IS_FILE 1\n#define IS_SECTION 2\n#define IS_VOLUME 4\n#define IS_MICROCODE 8\n\n'
+            '/* A type without known subtypes has a count of 0 */\n'
+            'typedef struct utef_type {\n    utef_names subtypes;\n    unsigned rules;\n    unsigned is;\n'
+            '} utef_type;\n\n'
             '#define UTEF_NO_NAME UINT32_MAX\n\n/* The number of this name, or UTEF_NO_NAME */\n'
             'uint32_t utef_names_find(const utef_names *U_NONNULL names, utef_text name);\n\n'
-            '/* The type with this number, which has to be one of utef_types */\n'
+            '/* The type with this number. One that is not in utef_types has no rules and no subtypes, and is\n'
+            '   nothing that a change finds */\n'
             'const utef_type *U_NONNULL utef_type_with(uint32_t number);\n\n']
     body = [MARK, '#include "names.h"\n\n']
     for name, prefix, names in lists:
@@ -108,12 +124,12 @@ def made(schema):
     body.append('\nstatic const char *const none[] = {""};\n#define OF(list) {list, sizeof list / sizeof *list}\n\n')
     body.append('static const utef_type all_types[] = {\n')
     for name in types:
-        has = [flag for flag, field in (('HAS_NUMBER', 'number'), ('HAS_GUID', 'guid'), ('HAS_MICROCODE', 'microcode'))
-               if name in having[field]]
         sub = 'OF(%s)' % shared[tuple(subtypes[name])] if name in subtypes else '{none, 0}'
-        body.append('    {%s, %s}, /* %s */\n' % (sub, ' | '.join(has) or '0', name))
-    body.append('};\n\nconst utef_type *U_NONNULL utef_type_with(uint32_t number)\n'
-                '{\n    return &all_types[number];\n}\n')
+        body.append('    {%s, %s, %s}, /* %s */\n'
+                    % (sub, ' | '.join(rules.get(name, ['0'])), kinds.get(name, '0'), name))
+    body.append('};\n\nstatic const utef_type unknown_type = {{none, 0}, 0, 0};\n\n'
+                'const utef_type *U_NONNULL utef_type_with(uint32_t number)\n'
+                '{\n    return number < utef_types.count ? &all_types[number] : &unknown_type;\n}\n')
     return ''.join(head), ''.join(body)
 
 

@@ -23,7 +23,7 @@ enum class Form : unsigned char {
     True,         // Only `true`
     Text,
     Name,         // One of a list of fixed names
-    OpenName,     // Any fixed name, as one that isn't in the list means `unknown`
+    OpenName,     // Any fixed name, as later ones can come. One that isn't in the list is none that a rule names
     AnyName,      // Any fixed name, without a list
     MessageCode,
     Guid,
@@ -74,7 +74,8 @@ public:
     json::Value value(Key key) const noexcept { return document_->at(slot(key).place); }
     std::uint64_t number(Key key) const noexcept { return value(key).number(); }
     View<char> text(Key key) const noexcept { return value(key).text(); }
-    // For Form::Name and Form::OpenName, with the enum that belongs to the list
+    // For Form::Name and Form::OpenName, with the enum that belongs to the list. An open name that isn't in it has
+    // NOT_IN_LIST, which is none of the enum
     template <class Names>
     Names name(Key key) const noexcept { return static_cast<Names>(slot(key).name); }
     // Whether a field is there and has this name
@@ -85,7 +86,7 @@ private:
     friend class FieldChecker;
     struct Slot {
         std::uint32_t place = 0;  // In the document, where only the line itself has 0
-        std::uint16_t name = 0;   // In its list
+        std::uint16_t name = 0;   // In its list, or NOT_IN_LIST
     };
     const Slot& slot(Key key) const noexcept { return slots_[static_cast<std::size_t>(key)]; }
 
@@ -95,7 +96,7 @@ private:
 
 class FieldChecker {
 public:
-    // In `changes` a field that isn't known refuses the stream, and elsewhere it is skipped
+    // In `changes` a field or a type that isn't known refuses the stream. Elsewhere such a field is skipped
     void set_strict(bool is_strict) noexcept { is_strict_ = is_strict; }
     // From now on the first range of a place has to lie in an image of this size
     void set_image_size(std::uint64_t size) noexcept {

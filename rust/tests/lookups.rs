@@ -172,6 +172,104 @@ fn only_a_patch_by_guid_may_fit_any_number() {
     assert!(patch(r#""place":[{"at":0,"size":51}],"type":"section""#).starts_with('-'));
 }
 
+/// A volume, a region and a microcode, and then these lines, the first of which is the item 0.3 at 1000
+fn tree_beside(lines: &[String]) -> Held {
+    let guid = format!(r#","guid":"{}""#, GUIDS[0]);
+    let known = [
+        root(),
+        item("0.0", 0, 100, "0+100", &format!(r#","type":"volume","subtype":"ffs2"{guid}"#)),
+        item("0.0.0", 0, 90, "0+90", &format!(r#","type":"file","subtype":"raw","number":2{guid}"#)),
+        item("0.0.0.0", 0, 80, "0+80", r#","type":"section","subtype":"pe32","number":16"#),
+        item("0.1", 100, 100, "100+100", r#","type":"region","subtype":"bios""#),
+        item("0.2", 200, 100, "200+100", r#","type":"intel-microcode","microcode":"0x906ea""#),
+    ];
+    hold(&(known.concat() + &lines.concat()))
+}
+
+/// The forms that a change can name its item by but the place, and what each fits beside harmless items
+fn changes_by_name() -> [(String, &'static str); 6] {
+    let guid = GUIDS[0];
+    let patches = r#""patches":[{"offset":0,"write":"00"}]"#;
+    [
+        (format!(r#""do":"keep","item":{{"guid":"{guid}"}}"#), "0.0.0"),
+        (format!(r#""do":"keep","item":{{"guid":"{guid}","number":16}}"#), "0.0.0.0"),
+        // This may fit nothing, and doesn't here
+        (format!(r#""do":"patch","item":{{"guid":"{}","number":16}},{patches}"#, GUIDS[2]), ""),
+        (format!(r#""do":"keep","item":{{"volume":"{guid}"}}"#), "0.0"),
+        (r#""do":"keep","item":{"region":"bios"}"#.to_string(), "0.1"),
+        (r#""do":"keep","item":{"microcode":"0x906ea"}"#.to_string(), "0.2"),
+    ]
+}
+
+#[test]
+fn an_unknown_type_that_could_be_meant_refuses_a_change() {
+    let later = |fields: &str| item("0.3", 1000, 100, "1000+100", &format!(r#","type":"later"{fields}"#));
+    let inside = |path: &str, kind: &str| {
+        let fields = if kind == "file" || kind == "section" { ",\"number\":7" } else { "" };
+        let subtype = if kind.starts_with("later") { "" } else { r#","subtype":"unknown""# };
+        item(path, 1000, 100, "1000+100", &format!(r#","type":"{kind}"{subtype}{fields}"#))
+    };
+    let guid = format!(r#","guid":"{}""#, GUIDS[1]);
+    for lines in [
+        vec![later(",\"number\":0")], vec![later(&guid)], vec![later(r#","microcode":"0x0""#)],
+        vec![later(""), inside("0.3.0", "section")],
+        vec![later(""), inside("0.3.0", "volume"), inside("0.3.0.0", "section")],
+        vec![later(""), inside("0.3.0", "later-too"), inside("0.3.0.0", "section")],
+        // The file is around the item and not in it
+        vec![inside("0.3", "file"), inside("0.3.0", "later"), inside("0.3.0.0", "section")],
+        // A section in a file is fine, the one behind it isn't
+        vec![
+            later(""), item("0.3.0", 1000, 50, "1000+50", r#","type":"file","subtype":"raw","number":7"#),
+            item("0.3.0.0", 1000, 50, "1000+50", r#","type":"section","subtype":"pe32","number":7"#),
+            item("0.3.1", 1050, 50, "1050+50", r#","type":"section","subtype":"pe32","number":7"#),
+        ],
+    ] {
+        let held = tree_beside(&lines);
+        for (by_name, _) in changes_by_name() {
+            let answer = change(&held, &by_name);
+            assert!(answer.starts_with('-') && answer.contains("type later"), "{answer} {by_name} {lines:?}");
+        }
+        let place = |kind: &str| {
+            change(&held, &format!(r#""do":"keep","item":{{"place":{},"type":"{kind}"}}"#, ranges("0+80")))
+        };
+        assert_eq!(place("section"), "+changes 2:0.0.0.0");
+        assert!(place("later").starts_with('-'));
+        // What isn't a change can point to it
+        assert_eq!(find(&held, &["1000+100:later"]).matches(":0.3").count(), 1);
+    }
+}
+
+#[test]
+fn an_unknown_type_that_is_nothing_of_that_does_no_harm() {
+    let later = |path: &str| item(path, 1000, 100, "1000+100", r#","type":"later","subtype":"later""#);
+    let file = |path: &str| item(path, 1000, 100, "1000+100", r#","type":"file","subtype":"raw","number":7"#);
+    let section = |path: &str| item(path, 1000, 100, "1000+100", r#","type":"section","subtype":"pe32","number":7"#);
+    for lines in [
+        vec![], vec![later("0.3")], vec![later("0.3"), file("0.3.0"), section("0.3.0.0")],
+        vec![file("0.3"), section("0.3.0"), later("0.3.0.0")],
+        // Unknown names of known types
+        vec![item("0.3", 1000, 100, "1000+100", r#","type":"region","subtype":"later""#)],
+        vec![item("0.3", 1000, 100, "1000+100", r#","type":"free-space","subtype":"later","packing":"later""#)],
+    ] {
+        let held = tree_beside(&lines);
+        for (by_name, path) in changes_by_name() {
+            assert_eq!(change(&held, &by_name), format!("+changes 2:{path}"), "{lines:?}");
+        }
+        for unknown in [r#""region":"later""#, r#""region":"unknown""#] {
+            assert!(change(&held, &format!(r#""do":"keep","item":{{{unknown}}}"#)).starts_with('-'));
+        }
+    }
+}
+
+#[test]
+fn what_points_to_an_unknown_type_finds_it() {
+    let later = |path: &str, kind: &str| item(path, 1000, 100, "1000+100", &format!(r#","type":"{kind}""#));
+    let held = tree_beside(&[later("0.3", "later"), later("0.3.0", "later-too")]);
+    let places = ["1000+100:later", "1000+100:later-too", "1000+100:later-one", "1000+100:file", "1001+1:later"];
+    // One that isn't there is as good as any other wrong type
+    assert_eq!(find(&held, &places), "+findings 2:0.3 3:0.3.0 4:0.3.0 5:0.3.0 6:0.3.0");
+}
+
 #[test]
 fn changes_without_an_image_are_looked_for_too() {
     let by_guid = line("change", &format!(r#""do":"keep","item":{{"guid":"{}"}}"#, GUIDS[0]));

@@ -145,6 +145,30 @@ test('a stream has up to 268,435,456 bytes, with line feeds', async () => {
   }
 });
 
+test('many long names of fields take no longer than as long values', async () => {
+  // Engines can compare such a name with all others in the memory, and that includes those that a test makes itself. So
+  // this makes no objects with them
+  const [count, name] = [8000, 'a'.repeat(16_400)];
+  const secondsFor = async (field: (row: number) => string): Promise<number> => {
+    const line = (row: number): string => `{"kind":"message","level":"info","code":"a","text":"a",${field(row)}}\n`;
+    const make = function* (): Generator<Uint8Array> {
+      yield bytesOf(lines(start('findings')));
+      for (let row = 0; row < count; row++) {
+        yield bytesOf(line(row));
+      }
+      yield bytesOf(lines(DONE));
+    };
+    const begin = performance.now();
+    for await (const result of readStreams(make(), { keepsLines: true })) {
+      assert.ok(result.state === 'accepted' && result.lines.length === count + 2);
+    }
+    return (performance.now() - begin) / 1000;
+  };
+  const asValues = await secondsFor((row) => `"x":"${name}${row}"`);
+  const asNames = await secondsFor((row) => `"${name}${row}":"x"`);
+  assert.ok(asNames < 10 * asValues + 2, `${asNames} seconds, and ${asValues} for values`);
+});
+
 test('a problem stands directly behind the start, and only the end behind it', async () => {
   const problem = { kind: 'problem', text: 'The image can\'t be read' };
   const ended = { kind: 'end', exit: 'wrong-file', exit_code: 5 };

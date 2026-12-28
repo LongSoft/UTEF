@@ -25,7 +25,7 @@ var runKinds = map[string]lineRule{
 		{"what", always, oneOf(namesCallWhat)},
 		{"guid", maybe, guid},
 		{"number", maybe, count},
-		{"ending", always, oneOf(namesCallEnding)},
+		{"ending", always, fixedName},
 		{"status", maybe, address},
 		{"status_name", maybe, fixedName},
 		{"address", maybe, address},
@@ -48,7 +48,7 @@ var runKinds = map[string]lineRule{
 	}, nil},
 	"handler": {[]field{
 		{"module", always, moduleRef},
-		{"how", always, oneOf(namesHandlerHow)},
+		{"how", always, fixedName},
 		{"guid", maybe, guid},
 		{"number", maybe, count},
 		{"function", always, address},

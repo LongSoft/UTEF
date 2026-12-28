@@ -109,7 +109,7 @@ func (s *stream) change(v *Value) error {
 // patches checks what the forms of the fields can't tell. The bounds of the body are those of whoever applies them.
 func (s *stream) patches(list, item *Value) error {
 	if isPointing(item) {
-		if item.Field("type").Text() != "section" {
+		if !typeNamed(item.Field("type").Text()).isSection {
 			return errors.New("only a section can have patches")
 		}
 	} else if item.Field("guid") == nil || item.Field("number") == nil {

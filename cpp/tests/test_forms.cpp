@@ -127,6 +127,13 @@ void test_names() {
     CHECK(section.has_number && section.has_guid && section.has_subtype && !section.has_microcode);
     CHECK(!volume.has_number && volume.has_guid && !slic.has_guid && slic.has_subtype);
     CHECK(facts_of(Type::AmdMicrocode).has_microcode && !facts_of(Type::FreeSpace).has_subtype);
+    CHECK(section.is_first && section.kind == ItemKind::Section && volume.kind == ItemKind::Volume);
+    CHECK(facts_of(Type::File).kind == ItemKind::File && facts_of(Type::AmdMicrocode).kind == ItemKind::Microcode);
+    CHECK(slic.kind == ItemKind::Other && slic.subtypes == List::SubtypeOfSlicData);
+    // A name that isn't in a list, and the type with such a name
+    CHECK(type_of(literal("section")) == Type::Section && type_of(literal("no-such-type")) == UNKNOWN_TYPE);
+    const TypeFacts unknown = facts_of(UNKNOWN_TYPE);
+    CHECK(!unknown.is_first && unknown.kind == ItemKind::Other && names_of(unknown.subtypes).empty());
 }
 
 void test_byte_reader() {

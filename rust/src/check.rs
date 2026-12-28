@@ -3,7 +3,7 @@
 
 use crate::changes::Changes;
 use crate::envelope::{self, Content, End, Start};
-use crate::fields::{Fields, Scope};
+use crate::fields::{unknown_words, Fields, Scope};
 use crate::held::{self, Held, Source};
 use crate::items::Builder;
 use crate::json::{short, Object, Value};
@@ -27,11 +27,24 @@ pub enum Verdict<'a> {
         tree: Option<Tree>,
         /// The items that its lines mean, if it is none and the reader holds a tree to look in
         found: Option<Vec<Found<'a>>>,
+        /// The words of a report that this reader doesn't know. None of them says that something is good.
+        unknown: Vec<UnknownWord>,
     },
     /// Why it is refused
     Refused(String),
     /// Something behind the last stream wasn't read. This is a warning.
     Behind(String),
+}
+
+/// A word of a report that isn't in the schema of this reader
+#[derive(Debug, PartialEq, Eq)]
+pub struct UnknownWord {
+    /// The line in its stream, whose `start` is the line 1
+    pub line: u64,
+    /// The field that has it, such as `reason`
+    pub field: &'static str,
+    /// The word as it was written
+    pub word: String,
 }
 
 /// The items that a line means
@@ -125,7 +138,8 @@ impl<'a, R: BufRead> Reader<'a, R> {
             Content::Outcome => Body::Outcome(Outcome::new(scope)),
             Content::Run => Body::Run(Run::new(scope)),
         };
-        Ok(Stream { start, scope, held: self.held, body, found: Vec::new(), has_lines: false, has_problem: false })
+        let (found, unknown) = (Vec::new(), Vec::new());
+        Ok(Stream { start, scope, held: self.held, body, found, unknown, has_lines: false, has_problem: false })
     }
 }
 
@@ -145,6 +159,7 @@ struct Stream<'a> {
     held: &'a Held,
     body: Body<'a>,
     found: Vec<Found<'a>>,
+    unknown: Vec<UnknownWord>,
     has_lines: bool,
     has_problem: bool,
 }
@@ -183,13 +198,20 @@ impl<'a> Stream<'a> {
             Body::Outcome(outcome) => {
                 let pointers = outcome.add(&self.start, kind, object)?;
                 pointers.others.iter().try_for_each(|pointer| self.check_pointer(pointer))?;
+                self.keep_unknown(object, number);
                 self.look_for(&pointers.named, number)
             }
             Body::Run(run) => {
                 let pointer = run.add(kind, object)?;
+                self.keep_unknown(object, number);
                 self.look_for(pointer.as_slice(), number)
             }
         }
+    }
+
+    fn keep_unknown(&mut self, object: &Object, line: u64) {
+        let words = unknown_words(self.scope.names, object).into_iter();
+        self.unknown.extend(words.map(|(field, word)| UnknownWord { line, field, word: word.to_string() }));
     }
 
     fn add_message(&mut self, object: &Object, number: u64) -> Result<(), String> {
@@ -250,6 +272,6 @@ impl<'a> Stream<'a> {
             return Err("the tree has no items, and no problem says why".to_string());
         }
         let found = (tree.is_none() && self.held.targets.is_some()).then_some(self.found);
-        Ok(Verdict::Accepted { content, tree, found })
+        Ok(Verdict::Accepted { content, tree, found, unknown: self.unknown })
     }
 }

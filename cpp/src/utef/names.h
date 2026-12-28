@@ -14,7 +14,7 @@ namespace utef {
 // All lists. The values of an enum below are the places in the list of the same name
 enum class List {
     AccessHow, Amount, BuildError, By, Content, Do, Ending, Exit, How, InterfaceChange, Key, Kind, Level, ListForm,
-    LogResult, Packing, Part, Position, Reason, RemarkLevel, Risk, Role, SubtypeOfAcpiTable,
+    LogResult, None, Packing, Part, Position, Reason, RemarkLevel, Risk, Role, SubtypeOfAcpiTable,
     SubtypeOfAmiBootGuardSettings, SubtypeOfAmiDmiStore, SubtypeOfAmiHashedRomLayoutEntry, SubtypeOfBiosInfoEntry,
     SubtypeOfCapsule, SubtypeOfCbfsFile, SubtypeOfCbfsPayloadSegment, SubtypeOfChipsetFirmware,
     SubtypeOfControllerBiosVersion, SubtypeOfCpdPartition, SubtypeOfDellDvarEntry, SubtypeOfDirectoryRegion,
@@ -29,17 +29,29 @@ enum class List {
 
 typedef View<View<char>> NameList;
 
-// The names of a list, sorted by their bytes
+// The names of a list, sorted by their bytes. List::None has none
 NameList names_of(List list) noexcept;
 
-// Which fields an item of a type has
-struct TypeFacts {
-    bool has_subtype;
-    bool has_number;
-    bool has_guid;
-    bool has_microcode;
-    List subtypes;  // Only with has_subtype
+// What a type is to a change, which finds only the last four by a GUID, a number or a microcode
+enum class ItemKind : unsigned char {
+    Other, File, Section, Volume, Microcode
 };
+
+struct TypeFacts {
+    // Whether version 1 was published with this type. The next four never change, and count only for
+    // such types: an item of any other one can have each of these fields or not, also if it is known
+    bool is_first;
+    bool has_subtype;   // Always. Any other type can have one too, as its first subtype can come later
+    bool has_number;
+    bool has_guid;      // Or can have one
+    bool has_microcode;
+    // These two grow with the schema
+    ItemKind kind;
+    List subtypes;      // Or List::None
+};
+
+// The value of any enum below for a name that is not in its list
+const std::uint16_t NOT_IN_LIST = 0xffff;
 
 enum class AccessHow : std::uint16_t {
     Read, Run, Write
@@ -189,6 +201,9 @@ enum class Where : std::uint16_t {
 
 const std::size_t KEY_COUNT = 89;
 
+const Type UNKNOWN_TYPE = static_cast<Type>(NOT_IN_LIST);
+
+// UNKNOWN_TYPE is no first type, and of ItemKind::Other
 TypeFacts facts_of(Type type) noexcept;
 
 }  // namespace utef

@@ -1,24 +1,31 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! The items of an image, and how a line finds the one it points to
 
-use crate::schema::{Names, TypeId};
 use crate::values::{FileId, Pointer, Range};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The space of the image itself
 pub const IMAGE: u32 = 0;
 
-/// An item, with what others need of it. Names and texts are for people and aren't kept.
+/// The type, subtype or packing of items in a tree, which [`Tree::name`] says as it was written. Two of the same tree
+/// are equal if their names are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NameId(u32);
+
+/// An item, with what others need of it. Its `name` and its texts are for people and aren't kept.
 #[derive(Clone, Debug)]
 pub struct Item {
     /// The item around it, as a position in the tree. Only the root has none.
     pub parent: Option<u32>,
     /// Its row in that item
     pub row: u64,
-    /// Its type
-    pub item_type: TypeId,
-    /// Its subtype, as [`Names::subtype`] numbers them
-    pub subtype: Option<u16>,
+    /// Its type, which can be one that this reader doesn't know
+    pub item_type: NameId,
+    /// Its subtype. An unknown type can have one or not.
+    pub subtype: Option<NameId>,
+    /// How its body is packed
+    pub packing: Option<NameId>,
     /// The type in the header of a file or section
     pub number: Option<u8>,
     /// Its GUID
@@ -54,9 +61,12 @@ pub struct Tree {
     children: Vec<Vec<u32>>,
     spaces: Vec<Space>,
     /// By space, last range and type. No two items have the same.
-    by_place: HashMap<(u32, Range, TypeId), u32>,
+    by_place: HashMap<(u32, Range, NameId), u32>,
     /// The space of the item with an `inner` at this place. At most one item there has one.
     by_inner: HashMap<(u32, Range), u32>,
+    /// The names of items. Each is kept once, however many items have it, as it can be nearly as long as a line.
+    names: Vec<Arc<str>>,
+    name_ids: HashMap<Arc<str>, NameId>,
 }
 
 impl Tree {
@@ -85,6 +95,30 @@ impl Tree {
     /// The image, and then the `inner` of each item that has one
     pub fn spaces(&self) -> &[Space] {
         &self.spaces
+    }
+
+    /// Keeps a type, subtype or packing for an item of this tree
+    pub fn keep(&mut self, name: &str) -> NameId {
+        if let Some(id) = self.name_ids.get(name) {
+            return *id;
+        }
+        let id = NameId(self.names.len() as u32);
+        let name: Arc<str> = name.into();
+        self.names.push(name.clone());
+        self.name_ids.insert(name, id);
+        id
+    }
+
+    /// The id of a name, if an item of this tree has it
+    pub fn name_id(&self, name: &str) -> Option<NameId> {
+        self.name_ids.get(name).copied()
+    }
+
+    /// A type, subtype or packing, as it was written. Nothing is ever taken for `unknown` instead, so that what isn't
+    /// known can be told by its own name. [`crate::schema::Names`] says what is.
+    pub fn name(&self, id: NameId) -> &str {
+        // One of another tree may not be there. No name is empty, so that this is never taken for one.
+        self.names.get(id.0 as usize).map_or("", |name| name)
     }
 
     /// Adds an item with the next row in the one around it, unless one with the same place and type is there
@@ -133,7 +167,8 @@ impl Tree {
     pub fn find(&self, pointer: &Pointer) -> Option<u32> {
         let (last, before) = pointer.place.split_last()?;
         let space = self.spaces_along(before).nth(before.len())?;
-        let position = *self.by_place.get(&(space, *last, pointer.item_type))?;
+        let item_type = self.name_id(&pointer.item_type)?;
+        let position = *self.by_place.get(&(space, *last, item_type))?;
         (pointer.guid.is_none() || pointer.guid == self.item(position)?.guid).then_some(position)
     }
 
@@ -148,10 +183,5 @@ impl Tree {
         }
         rows.reverse();
         rows.join(".")
-    }
-
-    /// The fixed name of the subtype of an item
-    pub fn subtype<'a>(&self, names: &'a Names, item: &Item) -> Option<&'a str> {
-        item.subtype.map(|subtype| names.subtype_name(item.item_type, subtype))
     }
 }

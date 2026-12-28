@@ -43,39 +43,11 @@ export const PARTS = ['body'] as const;
 /** Where something is inserted */
 export const POSITIONS = ['before', 'after', 'into'] as const;
 
-/** Why an image can't be saved */
-export const REFUSAL_REASONS = [
-  'build', 'not-parsed', 'other-tree', 'new-message', 'not-linked', 'container', 'pfr-capsule',
-] as const;
-
-/** What went wrong in a build */
-export const BUILD_ERRORS = [
-  'no-such-item', 'other-size', 'overlapping', 'items-dont-fill', 'not-packable', 'no-room', 'size-too-large',
-  'places-change', 'not-placeable', 'has-to-stay', 'linked-two-ways', 'other-boot-block', 'other-unpacked-size',
-  'overwrites-itself', 'unusable-stream', 'needs-newer-version',
-] as const;
-
-/** What only the user can decide */
-export const RISKS = [
-  'broken-hash', 'unverified-hash', 'recovery', 'moved-target', 'wrong-checksum', 'own-file', 'start-order',
-  'volume-version', 'larger-window',
-] as const;
-
-/** What a build did */
-export const LOG_RESULTS = [
-  'changed', 'not-packed', 'copied', 'kept', 'right-now', 'replaced', 'packed', 'moved', 'grown', 'linked', 'inserted',
-  'removed', 'not-linked', 'unaligned', 'renewed', 'passed', 'reordered', 'widened', 'shrunk', 'other-header',
-  'new-version', 'stays', 'tried', 'failed', 'unchanged',
-] as const;
-
 /** Why a driver ran */
 export const ROLES = ['main', 'needed'] as const;
 
 /** What was called */
 export const CALLS = ['entry', 'notification', 'handler'] as const;
-
-/** How a call ended */
-export const ENDINGS = ['returned', 'loop', 'waits', 'fault', 'limit', 'reset', 'exit'] as const;
 
 /** What happened to a PPI or protocol */
 export const INTERFACE_CHANGES = [
@@ -85,24 +57,13 @@ export const INTERFACE_CHANGES = [
 /** What happened to a variable */
 export const VARIABLE_CHANGES = ['read', 'missing', 'written', 'deleted'] as const;
 
-/** What starts an SMI handler */
-export const HANDLER_KINDS = [
-  'guid', 'any', 'software', 'sleep', 'io-trap', 'timer', 'gpi', 'power-button', 'standby-button', 'usb',
-] as const;
-
 /** How memory was accessed */
 export const ACCESS_KINDS = ['read', 'write', 'run'] as const;
 
 /** Which memory was accessed */
 export const ACCESS_PLACES = ['buffer', 'outside'] as const;
 
-/** The regions that a change can name */
-export const REGIONS = [
-  'descriptor', 'bios', 'me', 'gbe', 'pdr', 'dev-exp1', 'bios2', 'microcode', 'ec', 'dev-exp2', 'ie', 'tgbe1', 'tgbe2',
-  'reserved1', 'reserved2', 'ptt', 'osse', 'padding', 'ese', 'imd', 'psp-l1', 'psp-l2', 'bios-l1', 'bios-l2',
-] as const;
-
-/** The types of items */
+/** The types of items known so far. The four lists behind it say what some of them are */
 export const TYPES = [
   'capsule', 'image', 'region', 'padding', 'volume', 'file', 'section', 'free-space', 'vss-store', 'vss2-store',
   'ftw-store', 'fdc-store', 'sysf-store', 'evsa-store', 'phoenix-flash-map-store', 'insyde-flash-device-map-store',
@@ -141,16 +102,79 @@ export const TYPES = [
   'thunderbolt-firmware',
 ] as const;
 
-/** The types whose header has a number */
-export const TYPES_WITH_NUMBER = ['file', 'section'] as const;
+/** The types that are files */
+export const FILES = ['file'] as const;
 
-/** The types with a CPU ID */
-export const TYPES_WITH_MICROCODE = ['intel-microcode', 'amd-microcode'] as const;
+/** The types that are sections */
+export const SECTIONS = ['section'] as const;
 
-/** The types that can have a GUID */
-export const TYPES_WITH_GUID = ['file', 'section', 'volume'] as const;
+/** The types that are volumes */
+export const VOLUMES = ['volume'] as const;
 
-/** The types that always have a subtype, each with the names of its subtypes */
+/** The types that are microcode updates */
+export const MICROCODES = ['intel-microcode', 'amd-microcode'] as const;
+
+/** The only types whose fields a reader checks. This list never changes */
+export const FIRST_TYPES = [
+  'capsule', 'image', 'region', 'padding', 'volume', 'file', 'section', 'free-space', 'vss-store', 'vss2-store',
+  'ftw-store', 'fdc-store', 'sysf-store', 'evsa-store', 'phoenix-flash-map-store', 'insyde-flash-device-map-store',
+  'dell-dvar-store', 'cmdb-store', 'nvar-guid-store', 'nvar-entry', 'vss-entry', 'sysf-entry', 'evsa-entry',
+  'phoenix-flash-map-entry', 'insyde-flash-device-map-entry', 'dell-dvar-entry', 'intel-microcode', 'slic-data',
+  'ifwi-header', 'ifwi-partition', 'fpt-store', 'fpt-entry', 'fpt-partition', 'bpdt-store', 'bpdt-entry',
+  'bpdt-partition', 'cpd-store', 'cpd-entry', 'cpd-partition', 'cpd-extension', 'cpd-extension-entry',
+  'startup-ap-data-entry', 'directory-table', 'directory-table-entry', 'amd-microcode', 'directory-region', 'psp-file',
+  'acpi-table', 'flash-descriptor', 'executable-image', 'me-partition', 'intel-acm', 'boot-guard-key-manifest',
+  'controller-firmware', 'pfr-block', 'option-rom', 'video-bios-table', 'picture', 'boot-policy-element', 'me-module',
+  'me-manifest-entry', 'pfr-block-entry', 'controller-directory', 'controller-directory-entry', 'controller-manifest',
+  'controller-range-list', 'controller-bios-version', 'bios-info-table', 'bios-info-entry',
+  'embedded-controller-firmware', 'super-io-firmware', 'keyboard-controller-firmware', 'usb-controller-firmware',
+  'usbc-controller-firmware', 'chipset-firmware', 'ami-rom-layout', 'ami-rom-layout-entry', 'hp-volume-block',
+  'insyde-stored-file', 'insyde-software-list', 'insyde-version-table', 'insyde-dmi-store', 'insyde-dmi-entry',
+  'phoenix-flash-directory', 'phoenix-flash-directory-entry', 'phoenix-variable-store', 'phoenix-variable-entry',
+  'phoenix-block-directory', 'nsdb-store', 'nsdb-entry', 'fsp-manifest', 'asus-backup-store', 'dell-hash-table',
+  'dell-hash-table-entry', 'dell-ecc-table', 'dell-record-table', 'dell-sist-block', 'fujitsu-packed-data',
+  'hp-boot-block', 'hp-signature-page', 'hp-copy-table', 'hp-flash-log', 'hp-version-block', 'hp-range-table',
+  'hp-range-table-entry', 'hp-rom-layout', 'hp-rom-layout-entry', 'lenv-store', 'lenv-entry', 'lenovo-flash-map',
+  'lenovo-flash-map-entry', 'lenovo-area-table', 'lenovo-area-table-entry', 'lenovo-area', 'lenovo-vpd', 'sony-picture',
+  'ami-microcode-table', 'boot-guard-boot-policy', 'intel-fit', 'intel-fit-entry', 'platform-boot-policy',
+  'fasr-manifest', 'pcd-database', 'fsp-info-header', 'image-descriptor', 'fmp-payload', 'phoenix-cmos-map',
+  'phoenix-cmos-variable', 'ami-firmware-id', 'bios-id', 'default-settings', 'surface-region-list',
+  'surface-region-list-entry', 'power-unit-firmware', 'imd-directory', 'imd-record', 'absolute-agent', 'smbios-table',
+  'smbios-structure', 'ami-dmi-store', 'ami-dmi-entry', 'dell-wlan-firmware', 'aptio-capsule-header', 'fsp-settings',
+  'ppam-module', 'ppam-manifest', 'ami-sign-on', 'dell-component', 'volume-template', 'coreboot-flash-map',
+  'coreboot-flash-map-area', 'cbfs-file-system', 'cbfs-file', 'cbfs-payload-segment', 'coreboot-archive',
+  'coreboot-archive-file', 'sound', 'dell-volume-hash-table', 'dell-volume-hash-table-entry', 'hp-hash-table',
+  'hp-hash-table-entry', 'ami-hashed-rom-layout', 'ami-hashed-rom-layout-entry', 'lenovo-tcpa-block',
+  'lenovo-tcpa-record', 'bios-guard-script', 'hp-hash-table-signature', 'cse-file-system', 'cse-file', 'vboot-block',
+  'vboot-gbb', 'qualcomm-image', 'elf-headers', 'elf-segment', 'qualcomm-hash-segment', 'cpd-version',
+  'secure-boot-keys', 'signature-list', 'certificate', 'public-key', 'apcb-block', 'apcb-group', 'apcb-entry',
+  'fujitsu-flash-map', 'fujitsu-flash-map-entry', 'lenovo-tpm-firmware', 'dstr-page', 'var2-store', 'var2-entry',
+  'picture-list', 'hp-volume-signature', 'gpnv-store', 'gpnv-block', 'hp-boot-copy-mark', 'ami-boot-guard-settings',
+  'thunderbolt-firmware',
+] as const;
+
+/** Those that always have a subtype. This list never changes */
+export const FIRST_TYPES_WITH_SUBTYPE = [
+  'capsule', 'image', 'region', 'padding', 'volume', 'file', 'section', 'nvar-entry', 'vss-entry', 'sysf-entry',
+  'evsa-entry', 'phoenix-flash-map-entry', 'dell-dvar-entry', 'slic-data', 'ifwi-header', 'ifwi-partition', 'fpt-store',
+  'fpt-entry', 'fpt-partition', 'cpd-partition', 'startup-ap-data-entry', 'directory-table', 'directory-table-entry',
+  'directory-region', 'psp-file', 'acpi-table', 'flash-descriptor', 'executable-image', 'me-partition', 'intel-acm',
+  'controller-firmware', 'pfr-block', 'picture', 'me-module', 'me-manifest-entry', 'pfr-block-entry',
+  'controller-directory', 'controller-directory-entry', 'controller-manifest', 'controller-range-list',
+  'controller-bios-version', 'bios-info-entry', 'embedded-controller-firmware', 'super-io-firmware',
+  'keyboard-controller-firmware', 'usb-controller-firmware', 'usbc-controller-firmware', 'chipset-firmware',
+  'ami-rom-layout-entry', 'hp-boot-block', 'fsp-info-header', 'power-unit-firmware', 'ami-dmi-store', 'fsp-settings',
+  'ppam-manifest', 'cbfs-file', 'cbfs-payload-segment', 'ami-hashed-rom-layout-entry', 'var2-entry',
+  'ami-boot-guard-settings', 'thunderbolt-firmware',
+] as const;
+
+/** The regions that a change can name */
+export const REGIONS = [
+  'descriptor', 'bios', 'me', 'gbe', 'pdr', 'dev-exp1', 'bios2', 'microcode', 'ec', 'dev-exp2', 'ie', 'tgbe1', 'tgbe2',
+  'reserved1', 'reserved2', 'ptt', 'osse', 'padding', 'ese', 'imd', 'psp-l1', 'psp-l2', 'bios-l1', 'bios-l2',
+] as const;
+
+/** The types that have subtypes, each with the names of those known so far */
 export const SUBTYPES: readonly (readonly [type: (typeof TYPES)[number], subtypes: readonly string[]])[] = [
   ['capsule', ['aptio-signed', 'aptio-unsigned', 'uefi', 'toshiba', 'unknown']],
   ['image', ['intel', 'uefi', 'amd', 'me-update', 'unknown']],

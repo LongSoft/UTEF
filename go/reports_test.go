@@ -61,7 +61,14 @@ func TestOutcome(t *testing.T) {
 		{"", `{"kind":"refusal","reason":"container","error":"no-room"}`, end("refused", ""), "reason isn't build"},
 		{"", `{"kind":"refusal","reason":"build","error":"no-such-item","missing":1}`, end("refused", ""), "missing"},
 		{"", `{"kind":"refusal","reason":"build","missing":1}`, end("refused", ""), "missing"},
-		{"", `{"kind":"refusal","reason":"build","error":"needs-version3"}`, end("refused", ""), "error"},
+		{"", `{"kind":"refusal","reason":"build","error":"needs-version3"}`, end("refused", ""), "drafts"},
+		{"", `{"kind":"refusal","reason":"build","error":"needs-version4"}`, end("refused", ""), ""},
+		{"", `{"kind":"refusal","reason":"build","error":"needs-version4","missing":1}`, end("refused", ""), "missing"},
+		{"", `{"kind":"refusal","reason":"built","error":"no-room"}`, end("refused", ""), "reason isn't build"},
+		{"", `{"kind":"refusal","reason":"Build"}`, end("refused", ""), "reason"},
+		{"", strings.Replace(question("true"), "recovery", "new-risk", 1), end("done", image), ""},
+		{"", strings.Replace(question("false"), "recovery", "new-risk", 1), end("open-questions", ""), ""},
+		{"", strings.Replace(question("false"), "recovery", "new-risk", 1), end("done", image), "open"},
 		{"", `{"kind":"refusal","reason":"container","tried":{"x-a":1}}`, end("refused", ""), "neither an item"},
 		{"", `{"kind":"message","level":"info","code":"a","text":"b","module":1}`, end("no-memory", ""), "module"},
 		{`,"list":{"form":"xml"}`, log(""), end("no-memory", ""), "form"},
@@ -92,6 +99,10 @@ func TestRun(t *testing.T) {
 		{call(`"what":"entry","ending":"loop","reason":"a","number":1`), "neither a guid nor"},
 		{call(`"what":"entry","ending":"loop","reason":"a"` + g), "neither a guid nor"},
 		{call(`"what":"notification","ending":"loop","reason":"a"`), "needs a guid"},
+		{call(`"what":"entry","ending":"ended","reason":"a"`), ""},
+		{call(`"what":"entry","ending":"ended"`), "reason"},
+		{call(`"what":"entry","ending":"ended","status":"0x0"`), "status"},
+		{call(`"what":"exit","ending":"loop","reason":"a"`), "what"},
 		{strings.Replace(call(`"what":"entry","ending":"loop","reason":"a"`), "1", "2", 1), "module 2"},
 
 		{`{"kind":"module","id":2,"role":"needed","wanted_for":"` + guidA + `"}`, ""},
@@ -110,6 +121,10 @@ func TestRun(t *testing.T) {
 		{`{"kind":"handler","module":1,"how":"guid","function":"0x1"}`, "exactly if how is guid"},
 		{`{"kind":"handler","module":1,"how":"software","function":"0x1"` + g + `}`, "exactly if how is guid"},
 		{`{"kind":"handler","module":1,"how":"guid","number":1,"function":"0x1"` + g + `}`, "no number"},
+		{`{"kind":"handler","module":1,"how":"new-way","number":1,"function":"0x1"}`, ""},
+		{`{"kind":"handler","module":1,"how":"new-way","function":"0x1"` + g + `}`, "exactly if how is guid"},
+		{`{"kind":"access","module":1,"how":"new-way","where":"buffer","address":"0x1","size":1,"from":"0x1",` +
+			`"times":1}`, "how"},
 		{`{"kind":"access","module":1,"how":"run","where":"buffer","address":"0x1","size":1,"from":"0x1"}`,
 			"times is missing"},
 		{`{"kind":"code","code_type":"0x1","value":"0x1"}`, ""},
@@ -136,4 +151,82 @@ func TestRun(t *testing.T) {
 	bare := `{"kind":"start","format":"utef","version":1,"content":"run","program":"a","program_version":"b"}`
 	want(t, "item without an image", lines(bare, strings.Replace(module, "}", `,"item":`+pointer("file", 0, 9)+"}", 1),
 		endDone), Options{}, "n", "no image")
+}
+
+// The words of a report that can be new ones reach whoever reads it as they were written, and it can ask for each
+// whether this reader knows it.
+func TestWordsOfReportsAreKept(t *testing.T) {
+	long := strings.Repeat("long-", 20_000) + "word"
+	outcome, run := startOf("outcome", ""), startOf("run", "")
+	module := `{"kind":"module","id":1,"role":"main"}`
+	refused, stopped := `{"kind":"end","exit":"refused","exit_code":1}`, `{"kind":"end","exit":"wrong-file","exit_code":1}`
+	for _, one := range []struct {
+		field string
+		known nameSet
+		lines []string
+	}{
+		{"reason", namesRefusalReason, []string{outcome, `{"kind":"refusal","reason":"WORD"}`, refused}},
+		{"error", namesRefusalError, []string{outcome, `{"kind":"refusal","reason":"build","error":"WORD"}`, refused}},
+		{"risk", namesQuestionRisk, []string{outcome,
+			`{"kind":"question","risk":"WORD","text":"a","allowed":true}`, stopped}},
+		{"result", namesLogResult, []string{outcome, `{"kind":"log","result":"WORD","text":"a"}`, stopped}},
+		{"how", namesHandlerHow, []string{run, module,
+			`{"kind":"handler","module":1,"how":"WORD","function":"0x1"}`, endDone}},
+		{"ending", namesCallEnding, []string{run, module,
+			`{"kind":"call","module":1,"what":"entry","ending":"WORD","reason":"a"}`, endDone}},
+	} {
+		with := func(word string) (short, got string) {
+			o := Options{Line: func(v *Value) {
+				if v.Field(one.field) == nil {
+					return
+				}
+				got = v.Field(one.field).Text()
+				if v.IsWordKnown(one.field) != one.known[word] {
+					t.Errorf("%s: %.99q is known or not", one.field, word)
+				}
+			}}
+			short, _ = say(t, strings.NewReader(strings.Replace(lines(one.lines...), "WORD", word, 1)), o)
+			return short, got
+		}
+		words := []string{"no-such-word", "unknown", long}
+		for word := range one.known {
+			if word != "guid" && word != "returned" { // These need other fields
+				words = append(words, word)
+			}
+		}
+		for _, word := range words {
+			if short, got := with(word); short != "Y" || got != word {
+				t.Errorf("%s: %.99q is %s, %.99q", one.field, word, short, got)
+			}
+		}
+		for _, word := range []string{"", "No-such-word", "no_such_word", "no-such-word-"} {
+			if short, _ := with(word); short != "n" {
+				t.Errorf("%s: %q is taken", one.field, word)
+			}
+		}
+	}
+}
+
+func TestIsWordKnown(t *testing.T) {
+	for _, one := range []struct {
+		line, field string
+		isKnown     bool
+	}{
+		{`{"kind":"refusal","reason":"build"}`, "reason", true},
+		{`{"kind":"refusal","reason":"build"}`, "error", true}, // It has none
+		{`{"kind":"refusal","reason":"build","error":"no-room"}`, "error", true},
+		{`{"kind":"refusal","reason":"no-room"}`, "reason", false},
+		{`{"kind":"handler","how":"any"}`, "how", true},
+		{`{"kind":"access","how":"read"}`, "how", false}, // No field that can have new words
+		{`{"kind":"question","risk":"recovery"}`, "risks", false},
+		{`{"risk":"recovery"}`, "risk", false},
+	} {
+		line, err := parse(one.line, &arena{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := line.IsWordKnown(one.field); got != one.isKnown {
+			t.Errorf("%s of %s: %v", one.field, one.line, got)
+		}
+	}
 }

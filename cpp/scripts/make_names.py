@@ -23,6 +23,12 @@ LISTS = {
     'Ending': ('line-call', 'ending'), 'InterfaceChange': ('line-interface', 'change'),
     'VariableChange': ('line-variable', 'change'), 'How': ('line-handler', 'how'), 'AccessHow': ('line-access', 'how'),
     'Where': ('line-access', 'where')}
+# Which of the first types have these fields. That never changes, like the lists in the schema whose names begin so
+WITH_NUMBER = {'file', 'section'}
+WITH_GUID = {'file', 'section', 'volume'}
+WITH_MICROCODE = {'intel-microcode', 'amd-microcode'}
+KINDS_AT = 'kinds-of-items'
+KINDS = ('file', 'section', 'volume', 'microcode')  # What a change finds by something else than a place
 
 
 def in_camel_case(name):
@@ -46,32 +52,42 @@ def field_names(value):
         one = left.pop()
         if isinstance(one, dict):
             found.update(one.get('properties', {}))
-            left += one.values()
+            left += (inner for name, inner in one.items() if name != KINDS_AT)  # Its properties are no fields
         elif isinstance(one, list):
             left += one
     return found
 
 
 def facts_of_types(schema):
-    """(the types with a subtype, those with a number, a guid, a microcode, and the list of subtypes of each type)"""
-    needed, guids, subtypes = {}, None, {}
+    """{a type: (whether it is a first one, whether it has a subtype, a number, a guid, a microcode, and its kind)}"""
+    rules = schema['$defs']
+    types, first = set(rules['type']['enum']), set(rules['first-type']['enum'])
+    with_subtype = set(rules['first-type-with-subtype']['enum'])
+    kinds = {name: set(rule['enum']) for name, rule in rules[KINDS_AT]['properties'].items()}
+    of_a_kind = [one for names in kinds.values() for one in names]
+    if set(kinds) != set(KINDS) or len(of_a_kind) != len(set(of_a_kind)):
+        sys.exit('The schema has other kinds of items than before, or a type that is of two kinds')
+    if not (with_subtype | WITH_NUMBER | WITH_GUID | WITH_MICROCODE <= first <= types and types >= set(of_a_kind)):
+        sys.exit('A list of some types in the schema has one that the list of all of them lacks')
+    return {one: (*(one in some for some in (first, with_subtype, WITH_NUMBER, WITH_GUID, WITH_MICROCODE)),
+                  next((kind for kind in KINDS if one in kinds[kind]), 'other')) for one in types}
+
+
+def subtypes_of_types(schema):
+    """{a type: its subtypes}, for each type that has some so far"""
+    found, needed = {}, set(schema['$defs']['first-type-with-subtype']['enum'])
     for rule in schema['$defs']['line-item']['allOf']:
-        types = rule['if'].get('properties', {}).get('type', {}).get('enum')
-        if not types:
-            continue
-        then = rule.get('then', {})
-        for name in then.get('required', ()):
-            needed[name] = set(types)
-        if rule.get('else', {}).get('properties', {}).get('guid') is False and 'guid' not in then.get('required', ()):
-            guids = set(types)
-        names = then.get('properties', {}).get('subtype', {})
-        for one in types if isinstance(names, dict) and 'enum' in names else ():
-            subtypes[one] = names['enum']
-    if guids is None or set(needed) != {'subtype', 'number', 'microcode'} or needed['subtype'] != set(subtypes):
-        sys.exit('The schema says in another way than before which fields belong to which types')
-    if any('unknown' not in names for names in subtypes.values()):
+        then, types = rule.get('then', {}), rule['if'].get('properties', {}).get('type', {}).get('enum', ())
+        names = then.get('properties', {}).get('subtype')
+        if isinstance(names, dict) and 'enum' in names:
+            found.update(dict.fromkeys(types, names['enum']))
+        if 'subtype' in then.get('required', ()):
+            needed.update(types)
+    if not needed <= set(found):
+        sys.exit('The schema has no list of subtypes for a type that needs one')
+    if any('unknown' not in names for names in found.values()):
         sys.exit('A list of subtypes in the schema has no "unknown"')
-    return needed['subtype'], needed['number'], guids, needed['microcode'], subtypes
+    return found
 
 
 def filled(words, indent):
@@ -95,7 +111,7 @@ def make():
         schema = json.load(file)
     lists = {name: sorted(list_at(schema, where)) for name, where in LISTS.items()}
     lists['Key'] = sorted(field_names(schema))
-    with_subtype, with_number, with_guid, with_microcode, subtypes = facts_of_types(schema)
+    facts, subtypes = facts_of_types(schema), subtypes_of_types(schema)
     for one in schema['$defs']['item-name']['oneOf']:
         if 'region' in one.get('properties', {}):
             regions = set(one['properties']['region']['enum'])
@@ -113,17 +129,30 @@ def make():
     head = [note, '#ifndef UTEF_NAMES_H', '#define UTEF_NAMES_H', '', '#include "view.h"', '', '#include <cstddef>',
             '#include <cstdint>', '', 'namespace utef {', '',
             '// All lists. The values of an enum below are the places in the list of the same name',
-            'enum class List {', filled(with_commas(sorted(all_lists)), '    '), '};', '',
+            'enum class List {', filled(with_commas(sorted([*all_lists, 'None'])), '    '), '};', '',
             'typedef View<View<char>> NameList;', '',
-            '// The names of a list, sorted by their bytes', 'NameList names_of(List list) noexcept;', '',
-            '// Which fields an item of a type has', 'struct TypeFacts {',
-            '    bool has_subtype;', '    bool has_number;', '    bool has_guid;', '    bool has_microcode;',
-            '    List subtypes;  // Only with has_subtype', '};', '']
+            '// The names of a list, sorted by their bytes. List::None has none',
+            'NameList names_of(List list) noexcept;', '',
+            '// What a type is to a change, which finds only the last four by a GUID, a number or a microcode',
+            'enum class ItemKind : unsigned char {',
+            filled(with_commas([in_camel_case(kind) for kind in ('other', *KINDS)]), '    '), '};', '',
+            'struct TypeFacts {',
+            '    // Whether version 1 was published with this type. The next four never change, and count only for',
+            '    // such types: an item of any other one can have each of these fields or not, also if it is known',
+            '    bool is_first;',
+            '    bool has_subtype;   // Always. Any other type can have one too, as its first subtype can come later',
+            '    bool has_number;', '    bool has_guid;      // Or can have one', '    bool has_microcode;',
+            '    // These two grow with the schema',
+            '    ItemKind kind;', '    List subtypes;      // Or List::None', '};', '',
+            '// The value of any enum below for a name that is not in its list',
+            'const std::uint16_t NOT_IN_LIST = 0xffff;', '']
     for name in sorted(lists):
         names = lists[name]
         names = with_commas([in_camel_case(x) for x in names])
         head += ['enum class %s : std::uint16_t {' % name, filled(names, '    '), '};', '']
-    head += ['const std::size_t KEY_COUNT = %d;' % len(lists['Key']), '', 'TypeFacts facts_of(Type type) noexcept;', '',
+    head += ['const std::size_t KEY_COUNT = %d;' % len(lists['Key']), '',
+             'const Type UNKNOWN_TYPE = static_cast<Type>(NOT_IN_LIST);', '',
+             '// UNKNOWN_TYPE is no first type, and of ItemKind::Other', 'TypeFacts facts_of(Type type) noexcept;', '',
              '}  // namespace utef', '', '#endif', '']
 
     body = [note, '#include "names.h"', '', '#include <array>', '', 'namespace utef {', 'namespace {', '']
@@ -134,13 +163,17 @@ def make():
     body += ['constexpr std::array<TypeFacts, %d> TYPE_FACTS = {{' % len(lists['Type'])]
     rows = []
     for one in lists['Type']:
-        flags = [str(one in some).lower() for some in (with_subtype, with_number, with_guid, with_microcode)]
-        rows.append('    {%s, List::%s}' % (', '.join(flags), of_types.get(one, 'Type')))
-    body += [',\n'.join(rows), '}};', '', '}  // namespace', '', 'NameList names_of(List list) noexcept {',
+        *flags, kind = facts[one]
+        rows.append('    {%s, ItemKind::%s, List::%s}' % (
+            ', '.join(str(flag).lower() for flag in flags), in_camel_case(kind), of_types.get(one, 'None')))
+    body += [',\n'.join(rows), '}};',
+             'constexpr TypeFacts NO_FACTS = {false, false, false, false, false, ItemKind::Other, List::None};', '',
+             '}  // namespace', '', 'NameList names_of(List list) noexcept {',
              '    switch (list) {']
     body += ['    case List::%s: return view_of(%s);' % (name, constant(name)) for name in sorted(all_lists)]
-    body += ['    }', '    return NameList();', '}', '', 'TypeFacts facts_of(Type type) noexcept {',
-             '    return TYPE_FACTS[static_cast<std::size_t>(type)];', '}', '', '}  // namespace utef', '']
+    body += ['    case List::None: break;', '    }', '    return NameList();', '}', '',
+             'TypeFacts facts_of(Type type) noexcept {', '    const std::size_t at = static_cast<std::size_t>(type);',
+             '    return at < TYPE_FACTS.size() ? TYPE_FACTS[at] : NO_FACTS;', '}', '', '}  // namespace utef', '']
     return {'names.h': '\n'.join(head), 'names.cpp': '\n'.join(body)}
 
 

@@ -118,7 +118,8 @@ pub fn hold(lines: &str) -> Held {
     Held { image, looks_for_items: true, targets: Some(targets), list: None }
 }
 
-fn take_tree(input: &[u8]) -> Tree {
+/// The tree in this input, which has to be a good one
+pub fn take_tree(input: &[u8]) -> Tree {
     match Reader::new(input, names(), &Held::default(), &Source::default()).next_verdict().unwrap() {
         Some(Verdict::Accepted { tree: Some(tree), .. }) => tree,
         other => panic!("{other:?}"),

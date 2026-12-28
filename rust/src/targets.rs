@@ -5,8 +5,9 @@
 //! prepared here once, and no line costs more than its own length and the depth of the tree.
 
 use crate::change_item::{ChangeItem, Target};
-use crate::schema::Names;
-use crate::tree::{Tree, IMAGE};
+use crate::json::short;
+use crate::schema::{Kind, Names};
+use crate::tree::{NameId, Tree, IMAGE};
 use crate::values::{Pointer, Range, Which};
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -15,6 +16,10 @@ use std::hash::Hash;
 
 /// The section type of a freeform section, whose own GUID counts like that of the file around it
 const FREEFORM_SECTION: u8 = 24;
+/// The only type that a change by `region` finds
+const REGION: &str = "region";
+/// The only type whose CPU ID a change can have in a longer form
+const AMD_MICROCODE: &str = "amd-microcode";
 
 /// Positions of items by what a change can name them by, in the order of the tree
 type Lists<K> = HashMap<K, Vec<u32>>;
@@ -28,8 +33,20 @@ pub struct Targets {
     files: Lists<u128>,
     sections: Lists<(u128, u8)>,
     volumes: Lists<u128>,
-    regions: Lists<String>,
+    regions: Lists<NameId>,
     microcodes: Lists<u128>,
+    /// The first item of a type that isn't known, but could be a file, a section, a volume or a microcode. With one, a
+    /// change can mean something else than what these lists have, or more.
+    unclear: Option<u32>,
+}
+
+/// What is around an item
+#[derive(Clone, Copy, Default)]
+struct Around {
+    /// The GUID of the nearest file
+    file: Option<u128>,
+    /// The nearest item of an unknown type, unless a file lies between the two
+    unknown: Option<u32>,
 }
 
 fn push<K: Eq + Hash>(lists: &mut Lists<K>, key: K, position: u32) {
@@ -47,11 +64,12 @@ impl Targets {
             volumes: HashMap::new(),
             regions: HashMap::new(),
             microcodes: HashMap::new(),
+            unclear: None,
         };
-        // Each item with the GUID of the nearest file around it. The next one is at the end.
-        let mut open: Vec<(u32, Option<u128>)> = Vec::new();
+        // Each item with what is around it. The next one is at the end.
+        let mut open: Vec<(u32, Around)> = Vec::new();
         if !all.tree.items().is_empty() {
-            open.push((0, None));
+            open.push((0, Around::default()));
         }
         let mut count = 0;
         while let Some((position, around)) = open.pop() {
@@ -59,39 +77,61 @@ impl Targets {
                 *rank = count;
             }
             count += 1;
-            all.enter(names, position, around);
-            let inside = match all.tree.item(position) {
-                Some(item) if item.item_type == names.file => item.guid,
-                _ => around,
-            };
+            let inside = all.enter(names, position, around);
             open.extend(all.tree.children(position).iter().rev().map(|child| (*child, inside)));
         }
         all
     }
 
-    /// Puts an item into the lists that it belongs into
-    fn enter(&mut self, names: &Names, position: u32, around: Option<u128>) {
-        let Some(item) = self.tree.item(position) else { return };
-        if item.item_type == names.section {
-            let number = item.number.unwrap_or_default();
-            let own = item.guid.filter(|guid| number == FREEFORM_SECTION && Some(*guid) != around);
-            for guid in [around, own].into_iter().flatten() {
-                push(&mut self.sections, (guid, number), position);
+    /// Puts an item into the lists that it belongs into. Returns what is around the items in it.
+    fn enter(&mut self, names: &Names, position: u32, around: Around) -> Around {
+        let Some(item) = self.tree.item(position) else { return around };
+        let type_name = self.tree.name(item.item_type);
+        let Some(item_type) = names.item_type(type_name) else {
+            // A writer that knows this type gives it one of these if a change can find it by them
+            if item.number.is_some() || item.guid.is_some() || item.microcode.is_some() {
+                self.unclear = self.unclear.or(Some(position));
             }
-        } else if let (true, Some(guid)) = (item.item_type == names.file, item.guid) {
-            push(&mut self.files, guid, position);
-        } else if let (true, Some(guid)) = (item.item_type == names.volume, item.guid) {
-            push(&mut self.volumes, guid, position);
-        } else if let (true, Some(name)) = (item.item_type == names.region, self.tree.subtype(names, item)) {
-            push(&mut self.regions, name.to_string(), position);
-        } else if let Some(id) = item.microcode {
-            let id = u128::from(id);
-            let long = long_amd_id(id);
-            push(&mut self.microcodes, id, position);
-            if item.item_type == names.amd_microcode && long != id {
-                push(&mut self.microcodes, long, position);
+            return Around { unknown: Some(position), ..around };
+        };
+        match item_type.kind {
+            Some(Kind::File) => {
+                if let Some(guid) = item.guid {
+                    push(&mut self.files, guid, position);
+                }
+                return Around { file: item.guid, unknown: None };
+            }
+            Some(Kind::Section) => {
+                // The unknown item could be the file that this section belongs to
+                self.unclear = self.unclear.or(around.unknown);
+                if let Some(number) = item.number {
+                    let own = item.guid.filter(|guid| number == FREEFORM_SECTION && Some(*guid) != around.file);
+                    for guid in [around.file, own].into_iter().flatten() {
+                        push(&mut self.sections, (guid, number), position);
+                    }
+                }
+            }
+            Some(Kind::Volume) => {
+                if let Some(guid) = item.guid {
+                    push(&mut self.volumes, guid, position);
+                }
+            }
+            Some(Kind::Microcode) => {
+                if let Some(id) = item.microcode.map(u128::from) {
+                    let long = long_amd_id(id);
+                    push(&mut self.microcodes, id, position);
+                    if type_name == AMD_MICROCODE && long != id {
+                        push(&mut self.microcodes, long, position);
+                    }
+                }
+            }
+            None => {
+                if let (REGION, Some(name)) = (type_name, item.subtype) {
+                    push(&mut self.regions, name, position);
+                }
             }
         }
+        around
     }
 
     /// The tree itself
@@ -99,18 +139,20 @@ impl Targets {
         &self.tree
     }
 
-    /// The items that a change means. Refuses one that doesn't fit as many as it has to.
+    /// The items that a change means. Refuses one that doesn't fit as many as it has to, and one that could mean an
+    /// item of an unknown type. Only a place and a type always mean the same item.
     pub fn select(&self, item: &ChangeItem, is_patch: bool) -> Result<Cow<'_, [u32]>, String> {
         let list = match &item.target {
-            Target::File(guid) => self.files.get(guid),
-            Target::Section(guid, number) => self.sections.get(&(*guid, *number)),
-            Target::Volume(guid) => self.volumes.get(guid),
-            Target::Region(name) => self.regions.get(name),
-            Target::Microcode(id) => self.microcodes.get(&u128::from(*id)),
             Target::Place(pointer) => {
                 let position = self.tree.find(pointer).ok_or("no item of the tree has this place and type")?;
                 return Ok(Cow::Owned(vec![position]));
             }
+            _ if self.unclear.is_some() => return Err(self.why_unclear()),
+            Target::File(guid) => self.files.get(guid),
+            Target::Section(guid, number) => self.sections.get(&(*guid, *number)),
+            Target::Volume(guid) => self.volumes.get(guid),
+            Target::Region(name) => self.tree.name_id(name).and_then(|name| self.regions.get(&name)),
+            Target::Microcode(id) => self.microcodes.get(&u128::from(*id)),
         };
         let list = list.map_or(&[][..], Vec::as_slice);
         let selected = match item.which {
@@ -124,6 +166,14 @@ impl Targets {
             Some(Which::One { .. }) => None,
         };
         selected.map(Cow::Borrowed).ok_or_else(|| format!("the change fits {} items of the tree", list.len()))
+    }
+
+    /// Says which item could be meant too. This walks up the tree, but the first such change ends its stream.
+    fn why_unclear(&self) -> String {
+        let position = self.unclear.unwrap_or_default();
+        let name = self.tree.item(position).map_or("", |item| self.tree.name(item.item_type));
+        let path = self.tree.path(position);
+        format!("it could mean the item {path} too, as nothing is known of its type {}", short(name))
     }
 
     /// The item that a finding, an outcome or a run means: the one that fits, or else the smallest around the place,

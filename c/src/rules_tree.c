@@ -13,31 +13,52 @@ static int is_joined(const utef_node *U_NONNULL node)
     return node->has_inner && !node->has_packing;
 }
 
-/* What the line says, and whether its type has such fields */
-static utef_result read_node(utef_reader *U_NONNULL r, utef_node *U_NONNULL node)
+/* Whether the type has such fields. A type that version 1 was not published with can have them or not, also if it is
+   known here, as a reader that doesn't know it has to say the same */
+static utef_result check_fields(utef_reader *U_NONNULL r, unsigned rules)
 {
-    const utef_type *type;
-    memset(node, 0, sizeof *node);
-    node->type = utef_name_at(r, r->at[F_TYPE], &utef_types);
-    type = utef_type_with(node->type);
-    if (has(r, F_NUMBER) != ((type->has & HAS_NUMBER) != 0))
-        return utef_refuse(r, "a file and a section have a number, and nothing else has");
-    if (has(r, F_MICROCODE) != ((type->has & HAS_MICROCODE) != 0))
-        return utef_refuse(r, "microcode has the field microcode, and nothing else has");
-    if (has(r, F_SUBTYPE) != (type->subtypes.count != 0))
-        return utef_refuse(r, "a type that has subtypes needs one, and no other can have one");
-    if (has(r, F_GUID) && !(type->has & HAS_GUID))
-        return utef_refuse(r, "only a file, a volume and a section can have a guid");
     if (has(r, F_GUID) && has(r, F_NAME))
         return utef_refuse(r, "an item with a guid has no name");
+    if (!(rules & HAS_RULES))
+        return FINE;
+    if (has(r, F_NUMBER) != ((rules & HAS_NUMBER) != 0))
+        return utef_refuse(r, "a file and a section have a number, and no other type of version 1 has");
+    if (has(r, F_MICROCODE) != ((rules & HAS_MICROCODE) != 0))
+        return utef_refuse(r, "microcode has the field microcode, and no other type of version 1 has");
+    if (has(r, F_GUID) && !(rules & HAS_GUID))
+        return utef_refuse(r, "only a file, a volume and a section can have a guid among the types of version 1");
+    if (!has(r, F_SUBTYPE) && (rules & HAS_SUBTYPE))
+        return utef_refuse(r, "its type always has a subtype");
+    return FINE;
+}
+
+static utef_result keep_name(utef_reader *U_NONNULL r, utef_tree *U_NONNULL tree, uint32_t field,
+                             const utef_names *U_NONNULL known, uint32_t *U_NONNULL number)
+{
+    *number = UTEF_NO_NAME;
+    return has(r, field) ? utef_tree_keep_name(tree, known, utef_text_at(r, r->at[field]), number) : FINE;
+}
+
+/* What the line says */
+static utef_result read_node(utef_reader *U_NONNULL r, utef_tree *U_NONNULL tree, utef_node *U_NONNULL node)
+{
+    const utef_type *type = utef_type_with(utef_name_at(r, r->at[F_TYPE], &utef_types));
+    const utef_result result = check_fields(r, type->rules);
+    memset(node, 0, sizeof *node);
+    if (result != FINE)
+        return result;
+    if (keep_name(r, tree, F_TYPE, &utef_types, &node->type) != FINE ||
+        keep_name(r, tree, F_SUBTYPE, &type->subtypes, &node->subtype) != FINE ||
+        keep_name(r, tree, F_PACKING, &utef_packings, &node->packing) != FINE)
+        return NO_MEMORY;
     node->at = utef_number_at(r, r->at[F_AT]);
     node->header = utef_number_at(r, r->at[F_HEADER]);
     node->body = utef_number_at(r, r->at[F_BODY]);
     node->tail = utef_number_at(r, r->at[F_TAIL]);
     node->alignment = utef_number_at(r, r->at[F_ALIGNMENT]);
     node->number = (uint8_t)utef_number_at(r, r->at[F_NUMBER]);
-    node->subtype = utef_name_at(r, r->at[F_SUBTYPE], &type->subtypes);
-    node->packing = utef_name_at(r, r->at[F_PACKING], &utef_packings);
+    node->has_number = (uint8_t)has(r, F_NUMBER);
+    node->has_microcode = (uint8_t)has(r, F_MICROCODE);
     node->has_packing = (uint8_t)has(r, F_PACKING);
     node->is_rest = (uint8_t)has(r, F_CONTINUES);
     if (has(r, F_GUID))
@@ -108,7 +129,12 @@ static utef_result check_extent(utef_reader *U_NONNULL r, const utef_tree *U_NON
             return utef_refuse(r, "the item doesn't lie behind the one before it");
     }
     node->space = parent->has_inner ? node->parent : parent->space;
-    node->file = parent->type == TYPE_FILE ? node->parent : parent->file;
+    if (utef_type_with(parent->type)->is == IS_FILE) {
+        node->file = node->parent;
+    } else {
+        node->file = parent->file;
+        node->is_in_unknown = (parent->type & IS_UNKNOWN) != 0 || parent->is_in_unknown;
+    }
     node->range_count = 1;
     node->start = node->at;
     if (node->space != UTEF_NONE) {
@@ -211,7 +237,8 @@ static utef_result add_rest(utef_reader *U_NONNULL r, utef_tree *U_NONNULL tree)
     if (pointer.range_count != 1)
         return utef_refuse(r, "it continues an item that doesn't lie directly in the image");
     rest.item = tree->count - 1;
-    rest.type = pointer.type;
+    if (utef_tree_keep_name(tree, &utef_types, pointer.type, &rest.type) != FINE)
+        return NO_MEMORY;
     rest.range = pointer.place[0];
     rest.has_guid = pointer.has_guid;
     memcpy(rest.guid, pointer.guid, sizeof rest.guid);
@@ -225,7 +252,7 @@ utef_result utef_rules_item(utef_reader *U_NONNULL r)
     utef_result result;
     if (tree == NULL)
         return utef_refuse(r, "the start names no image");
-    result = read_node(r, &node);
+    result = read_node(r, tree, &node);
     if (result == FINE)
         result = find_parent(r, tree, &node);
     if (result == FINE)
@@ -279,10 +306,9 @@ static utef_result check_rest(utef_reader *U_NONNULL r, utef_tree *U_NONNULL tre
     memset(&pointer, 0, sizeof pointer);
     pointer.place[0] = rest->range;
     pointer.range_count = 1;
-    pointer.type = rest->type;
     pointer.has_guid = rest->has_guid;
     memcpy(pointer.guid, rest->guid, sizeof pointer.guid);
-    item = utef_tree_find(tree, &pointer);
+    item = utef_tree_find_type(tree, &pointer, rest->type);
     if (item == UTEF_NONE)
         return refuse_item(r, tree, rest->item, " continues one that isn't there");
     joined = &tree->nodes[item];

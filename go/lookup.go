@@ -6,15 +6,14 @@ package utef
 // -1 if there is none.
 func (t *Tree) Find(p Pointer) int {
 	last := len(p.Place) - 1
-	kind := itemTypes[p.Type]
-	if last < 0 || kind == nil {
+	if last < 0 {
 		return -1
 	}
 	space, ok := t.follow(p.Place[:last])
 	if !ok {
 		return -1
 	}
-	index, ok := t.places[placeKey{rangeKey{space, p.Place[last]}, kind}]
+	index, ok := t.places[placeKey{rangeKey{space, p.Place[last]}, p.Type}]
 	if !ok || p.GUID != "" && t.Items[index].GUID != p.GUID {
 		return -1
 	}

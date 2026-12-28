@@ -4,8 +4,6 @@ import * as forms from './forms.ts';
 import { TYPES } from './names.ts';
 import { may, need, Shape } from './shape.ts';
 
-export type ItemType = (typeof TYPES)[number];
-
 const MOST_RANGES = 32;
 
 /** The size of a file that a stream names */
@@ -35,12 +33,13 @@ export function isSameFile(one: FileFacts, other: FileFacts): boolean {
 }
 
 export const place = forms.listOf(range, MOST_RANGES);
-export const itemType = forms.oneOf(TYPES);
+/** New firmware brings new types, so any type is good. Only a change can't be about one whose meaning nobody knows */
+export const itemType = forms.oneOfOrNew(TYPES);
 
 /** An object that points to an item. Its path is only a hint, so nothing looks at it */
 export interface Pointer {
   readonly place: readonly Range[];
-  readonly type: ItemType;
+  readonly type: string;
   readonly guid: string | undefined;
 }
 export const pointer: forms.Form<Pointer> = new Shape({

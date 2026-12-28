@@ -15,15 +15,26 @@ this text bind from the first implementation of version 1; streams of earlier dr
 forever. `version` is a whole number from 1 to 2^53 - 1, and a writer gives a stream the lowest version
 that allows all of its lines (see [Changing the format](#changing-the-format)).
 
+**The additive-name compatibility correction is part of version 1, not a version 2.** It corrects version 1
+in place. An earlier edition of this text refused unknown item types and report words, so a reader written
+from that edition refuses streams that are right under this correction. Only the open names and rules stated
+below change; the draft-field-name refusals above and every unrelated rule stay as they are. From this
+corrected text onward, the version's rules freeze again.
+
 The format in which UEFITool, UEFIExtract, UEFIBuild and UEFIEmulate tell each other, and any other program, what
 is in an image, what was found in it, what to change, and what came of it. It is made for programs and agents: one
 JSON object per line for everything that is said, and one binary file for all bytes.
 
-- **Schema:** `utef.schema.json` lists every kind of line, every field and every fixed value. Together with this
-  text it is the format: the schema for what writers emit and for the fixed-value sets, this text for what
-  readers accept and do and for the meanings readers act on. **The schema is versioned per stream version:** a
-  stream is read against the schema of its own version, and readers retain the schemas of all versions they
-  accept. A disagreement between text and schema is a bug in the format, to be fixed in both.
+- **Schema:** `utef.schema.json` lists every kind of line, every field and the fixed values known to its
+  writers. Together with this text it is the format: the schema guides writers and records both the frozen
+  reader baselines and the growing name and kind lists; this text says what readers accept and do. **Rules
+  and frozen baselines are versioned per stream version; open name and kind lists may grow within version
+  1.** A stream is read by the rules and frozen baselines of its version, never by treating a later writer
+  schema's enums as closed reader-refusal sets. Readers retain the rules and baselines of every version they
+  accept. Same-version schema copies may add open names together with their initial item kinds, but may not
+  change the meaning or kind of a name they share. A disagreement between text and schema is a bug in the
+  format, to be fixed in both.
+
 - **Examples:** `examples/` has a stream of each content, all about one small image, and `examples/refused/` has
   streams that every reader supporting their content refuses. What a reader has to make of them is in
   [Tests](#tests). It also states what the files must satisfy.
@@ -230,25 +241,53 @@ pointing objects, `tried`/`in_the_way` (single objects, not lists), `items` (a l
 `remark` and `resolved`; a list of `{item, text}` objects on `question`), `causes` (a list of pointing objects)
 and `written` (ranges of the new image) have the object forms their tables show.
 
+The Fixed-name form governs spelling only. Whether a particular name is accepted is stated field by field
+below; in particular `log.result` is open while `coverage.result` remains closed.
+
 - **What isn't there** is left out. There is no `null`, no empty string, no empty list and no empty object — a
   value rule, so it binds known fields only: an unknown field that is skipped may carry any token-legal value.
   The exceptions are `bytes` of a HOB, `variable.bytes` and `state.buffer`, which can be empty. **Inside fields
   that begin with `x-`, any JSON value is allowed except what the token rules of the JSON profile forbid; `null`
   and empty values are allowed there.**
-- **Fixed names** never change, whatever the programs show to people. A `subtype` or `packing` the program doesn't
-  know has the value `unknown`: a reader takes a fixed name it doesn't know as `unknown` in those two fields,
-  outside `changes`. An unknown value of any other field with fixed values — `type` among them, which is part of
-  what pointing matches on — refuses the stream; a new item type needs a new version. The fixed-value set of each
-  field is the schema's enum for it, versioned per stream version as the Schema bullet states; this text
-  enumerates the sets readers act on directly and defers the item `type` and `subtype` sets, and which types
-  are files, volumes or sections, to the schema **that ships with this text**. Those sets are normative: a
-  reader refuses a `type` value absent from its own version's set, and same-version schema copies must not
-  differ in the `type` enum or in the file/volume/section classification (a new item type needs a new version,
-  which binds schema copies too). They may differ only in the tolerated same-version categories listed in
-  [Changing the format](#changing-the-format). The `type` enum and the file/volume/section
-  classification are frozen together with the rules text (the `subtype`/`packing` name sets keep growing under the
-  same-version rule), and per-version conformance vectors exercise every enum value, so a schema copy that diverges
-  is caught by tests.
+- **Fixed names** never change their spelling or lexical form, whatever programs show to people. Acceptance
+  is field-specific below: a Fixed-name form is not by itself permission for a reader to accept every name.
+- **Open item names outside `changes`:** a reader accepts a `type`, `subtype` or `packing` it doesn't know,
+  including on the root and in pointing objects. It keeps the name exactly as written, compares it exactly as
+  written for pointing and for the one-item-per-place-and-type rule, and never replaces distinct names with
+  `unknown`. Whoever hands an open name on, to a caller or into another stream, gives it as written and can
+  say beside it whether it is known. Re-emission preserves the source name; interpretation never rewrites it.
+- **Frozen item-field rules:** the schema's `first-type` and `first-type-with-subtype` lists are the types
+  and subtype requirements of the corrected version 1 publication, and never follow a later schema. For
+  those types only, readers enforce which of `number`, `guid`, `microcode` and `subtype` are required or
+  forbidden. A type in `first-type` but not in `first-type-with-subtype` may get its first subtype later;
+  that subtype remains optional for old streams, never newly required. On every other type, readers check
+  only the forms of these four fields and accept them present or absent, even when the reader knows the
+  type's name and kind. `name` and `guid` exclude each other on every type. Writer schemas may be stricter;
+  readers do not enforce writer-only requiredness.
+- **Growing item kinds:** `kinds-of-items` records which types are files, sections, volumes and microcode
+  updates for pointing and patches. This classification grows with the types a reader knows, atomically with
+  their names, and is not the frozen `first-type` list. A schema addition that gives a new type a kind adds
+  name and kind in the same step; a shared name's kind never changes. A field or a missing field alone never
+  proves a kind.
+- **Open report words:** `reason` and `error` of a `refusal`, `risk` of a `question`, `result` of a `log`,
+  `how` of a `handler` and `ending` of a `call` accept later Fixed-name values except the draft names
+  explicitly refused at the start, and preserve them literally. The draft `error` `needs-version3` is a known
+  wrong value and always refuses, not an unknown word. An unknown word is none of the publication-time words
+  named by a rule, and a later word does not activate a
+  new condition without a new version. So an unknown `reason` has no `error`, an unknown `error` no `missing`,
+  an unknown `how` no `guid`, and an unknown `ending` has `reason` and no `status` or `status_name`. The
+  `exit`, `allowed` and `new_image` rules are unchanged for every `risk`: `allowed` reports permission already
+  given, and a program restarting a builder asks its user before allowing a risk it doesn't know. A program
+  summing or judging a report names unknown words and never counts them as good.
+- **Every other fixed-name field stays closed:** an unknown value refuses the stream. For a closed field
+  with an enum, the accepted set is that enum in the schema of the stream's version. It is frozen and does not grow
+  within that version; lists enumerated in this text remain as written. This includes `kind`, `format`, `content`,
+  `level`, `exit`, `role`, `what`, `interface.change`, `variable.change`, `access.how`,
+  `access.where`, `coverage.amount`, `coverage.by`, `coverage.result` and `list.form`. `status_name` is not
+  closed: any Fixed-name value was accepted there already. Unknown line kinds are always refused.
+  Everything unknown in `changes` is refused as before, except `x-`
+  fields; optional unknown fields outside `changes` are skipped under the ordinary rule.
+
 - **Texts** are for people, and can be worded differently in any version. A text can come from the image: what
   can't be read as UTF-8 or UTF-16 becomes U+FFFD. So no reader looks for an item by its text, or reads facts out
   of one.
@@ -271,7 +310,7 @@ and `written` (ranges of the new image) have the object forms their tables show.
 ## The JSON profile
 
 A stream is strict JSON, and the strictness is part of the format, so that readers supporting the same content
-refuse the same streams of that content — except where this text marks a rule may-refuse or reader-state-dependent
+refuse the same streams of that content — except where this text marks a rule may-refuse, reader-state-dependent or reader-knowledge-dependent
 (listed in [Decisions](#decisions)).
 The profile splits into **token rules**, which a real JSON lexer enforces on every token of the line including
 inside skipped and `x-` fields, and **value rules**, which are the forms of [Values](#values) and apply to known
@@ -321,39 +360,48 @@ A line `item` for each item of the tree. The first item is the **root**: path `"
 `header`+`body`+`tail` = `image.size` (the split is free — an update capsule's root carries the capsule header
 as its `header`), no `packing`, no `inner` and no `alignment`, and a `place` of one range
 `{"at":0,"size":image.size}` covering the whole image; the recomputation formula applies to the root too, so
-its extent must equal `image.size`. The root's `type` is not fixed to one value (writers use `image`, capsules use `capsule`), but like every item's
-it must be a known value of its version's set — readers refuse an unknown one like anywhere else. An item comes behind
-the one around it, and items next to each other come in the order of their rows, which begin at 0 and have no
-gaps. **The order of the tree** is that of the paths, compared row by row as numbers, with an item before all
-that lie in it. Writers write item lines in this order. A reader accepts item lines only when each item comes
-behind the item around it and siblings are in row order, without gaps, from row 0 on. Fallback ties and `which`
-counts use this numeric path order, not the accidental order of lines. The `inner` of the items follow each other
-in the order of the lines. Every item always carries `path`, `place`, `type`, `at`, `header` and `body`; a `file` or `section` always
-carries `number`, and a type that has subtypes always carries `subtype`.
+its extent must equal `image.size`. The root's `type` may be any Fixed-name value, known or unknown; the
+general root rules always apply, and type-specific rules apply only as [Values](#values) states. An item comes
+behind the one around it, and items next to each other come in the order of their rows, which begin at 0 and
+have no gaps. **The order of the tree** is that of the paths, compared row by row as numbers, with an item
+before all that lie in it. Writers write item lines in this order. A reader accepts item lines only when each
+item comes behind the item around it and siblings are in row order, without gaps, from row 0 on. Fallback ties
+and `which` counts use this numeric path order, not the accidental order of lines. The `inner` of the items
+follow each other in the order of the lines. Every item always carries `path`, `place`, `type`, `at`, `header`
+and `body`; presence of `number`, `guid`, `microcode` and `subtype` follows the frozen and growing rules of
+[Values](#values), not the reader's current writer schema.
 
 | Field | What it is |
 |---|---|
 | `path` | the rows that lead to the item, from the root on: `"0.0.1"`. The root is `"0"` |
 | `place` | where it lies in the image, see [Places](#places) |
-| `type` | what it is, such as `volume`, `file` or `section`; the set of values is the schema's enum for this stream version |
-| `subtype` | its variant, such as `ffs2`, `dxe-driver` or `pe32`. Only for types that have some, and then always; the set of values is the schema's enum per type |
-| `number` | the type in the header of a file or section, such as 7 for a DXE driver. Always there for these two, from 0 to 255, and on no other type |
-| `guid` | on an item of a type other than `file`, `volume` or `section` it refuses the stream; on a `volume` it means the volume has an extended header. Writers include it whenever the item has one — a file, a volume with an extended header, a GUID-defined section, or the subtype GUID of a freeform section. Readers match on `guid` only when the pointing object carries it |
-| `name` | what the tree shows as its name. Only for items without a `guid`; Text, and for a partition or an entry it comes from the image |
+| `type` | what it is, such as `volume`, `file` or `section`; any Fixed-name value, with the schema listing those known to its writers |
+| `subtype` | its variant, such as `ffs2`, `dxe-driver` or `pe32`. Required exactly for `first-type-with-subtype`; optional as a first subtype on other `first-type` values and on later types; any Fixed-name value |
+| `number` | the type in the header of a file or section, from 0 to 255. Required on the publication-time `file` and `section`, forbidden on other `first-type` values; on later types an optional opaque field with the same form |
+| `guid` | allowed on the publication-time `file`, `volume` and `section`, forbidden on other `first-type` values; on later types an optional opaque GUID. On a `volume` it means an extended header. Writers include it whenever the item has one — a file, a volume with an extended header, a GUID-defined section, or the subtype GUID of a freeform section. It excludes `name` on every type, and pointing matches it only when present |
+| `name` | what the tree shows as its name. Only for items without a `guid`, on every type; Text, and for a partition or an entry it comes from the image |
 | `text` | what the tree shows next to the name, such as the name of a driver |
 | `at` | where its bytes begin in the data file. For an item with an `inner`, this is its region in the **parent** space (for `chunks`, the region holding the pieces); the assembled data lies at `inner.at` |
 | `header`, `body`, `tail` | the sizes of its parts, which lie one behind the other from `at` on. `tail` is left out if it is 0 — 0 is never written, and an explicit 0 refuses the stream |
 | `alignment` | trailing alignment bytes that belong to the item, a whole number from 1 to 2^53 - 1; left out if 0 — 0 is never written, and an explicit 0 refuses the stream. The item's footprint is `header`+`body`+`tail`+`alignment`; `place` keeps its size without the `alignment`. Only on items, never on the root |
-| `packing` | how the body is packed: `efi11`, `tiano`, `lzma`, `lzma-intel-legacy`, `lzma-x86`, `gzip`, `zlib`, `brotli`, `lzma-split-code`, `lz4`, `zstd`, `xz`, `huffman`, `xor`, `chunks`, or `unknown` |
+| `packing` | how the body is packed. The schema lists methods known to its writers; a reader accepts other Fixed-name values outside `changes` and preserves them literally |
 | `inner` | `{"at","size"}` in the data file: where the items in it lie, if that isn't its body; for a joined item it holds all of the item's data in one piece, as the joined-data rule below states |
 | `image_ranges` | one or two `{"at","size"}`, **always absolute offsets in the image, in image order** — strictly increasing `at`, non-overlapping ranges — exactly on the items whose nearest ancestor with an `inner` is an item of joined data, and on no other items; **image order is not the order in the `inner`: the continuation can lie before the item it continues, and which range comes first in the data follows from `continues`**; missing, more than two ranges, or another order refuse the stream. Beyond presence, count, order and bounds, readers don't refuse a stream for the values |
 | `continues` | on the rest item of a split item, always there: a [pointing object](#pointing-to-an-item) naming the item whose data goes on here |
 | `address` | where the processor sees its first byte; an Address-form hex string. Only if it has one address from the start on |
-| `microcode` | the CPU ID that the header of a microcode update names, in the form of `address` (such as `"0x906ea"`). Always there on items of the types `intel-microcode` and `amd-microcode`, and on no other item |
+| `microcode` | the CPU ID that the header of a microcode update names, in the form of `address` (such as `"0x906ea"`). Required on the publication-time `intel-microcode` and `amd-microcode`, forbidden on other `first-type` values; on later types an optional opaque field that never proves the item kind |
 | `coverage` | what hashes and signatures cover of it: a single object `{"amount","by","result"}`, with all three fields always there; `result` is the worst over all coverings, in the order `invalid` worse than `not-verified` worse than `valid`, and `amount`/`by` are those of the worst covering, ties broken preferring `signature` over `hash`, then `full` over `partial` |
 | `info` | the text of the information panel, if it was asked for |
 
-- **One item per place and type:** no two items of a tree have the same `place` and the same `type`. A writer
+- **Writer markers and reader APIs:** a writer that knows a later type is a file or section emits its
+  `number`, a volume with an extended header emits its `guid`, and a microcode update emits its `microcode`;
+  the writer schema checks those rules. Readers accept those fields missing on later types and never infer a
+  kind from presence or absence. Whoever hands an open name on, to a caller or into another stream, gives it
+  as written and can say beside it whether it is known. Re-saving preserves the source names, and uniqueness
+  and pointing compare them as written.
+
+- **One item per place and type:** no two items of a tree have the same `place` and the same `type` name as written;
+  distinct unknown names never collapse to one value. A writer
   ensures it, and a reader refuses a tree that breaks it. If an item has the place and the type of the one around it,
   the writer leaves it out, and its children and messages become those of the one around it. This is what lets every line point to an item without a
   `which`. **At most one item with an `inner` has any given place** (two items may share a place only when at
@@ -382,8 +430,11 @@ carries `number`, and a type that has subtypes always carries `subtype`.
   consequence of the formula and no rule of its own. A reader recomputes every `place` and refuses an item whose
   `place` is not that of its bytes; **for every item, the ranges before the last must be exactly the place of the
   nearest ancestor with an `inner`**.
-- **Packed data:** an item with `packing` and `inner` was unpacked. One with `packing` and without `inner` wasn't,
-  and a message says why. A method that the program doesn't know is `unknown`.
+- **Packed data:** an item with `packing` and `inner` was unpacked. One with `packing` and without `inner`
+  wasn't, and a message says why. A method the reader doesn't know keeps its literal name and its interpreted
+  view says it is unknown; `unknown` is not a replacement spelling. Reading and re-saving need not interpret
+  the method.
+
 - **Packed without compression:** the bytes of `xor` data are combined with a key from the header of the item. Data
   in `chunks` lies in the body in pieces, in another order, with other data of the same body between the pieces
   (page headers, lists, checksums), and `inner` has the pieces put together; the item's region in the parent space
@@ -517,6 +568,10 @@ that only reads or re-saves the stream looks for none, and needs no tree. **Fit 
 stream names — or was given both for a stream that names none** — and a fit failure refuses the stream; a reader
 holding only one of the two accepts the stream without fit checks (this state-dependence is listed in [Decisions](#decisions)); a
 reader that applies the list needs the tree and the image either way and checks again at apply time.
+
+- **Literal item names:** exact lookup compares `place`, `type` and any `guid` as written. An unknown `type`
+  outside `changes` is accepted and is never normalized before comparison. The fallback below still ignores
+  type and GUID. `changes` applies its stricter unknown-name and risky-tree rules below.
 
 - **Findings, outcomes and runs:** if no item fits exactly, the reader applies the fallback. A candidate item
   contains the pointed place when its `place` has **exactly as many ranges** as the pointed place, **the ranges
@@ -705,21 +760,40 @@ The `item` of a change is one of these (`which` may be added to the first five):
 | `microcode` CPU ID | `{"microcode"}`, such as `"0x906ea"` |
 | any item, by place | a [pointing object](#pointing-to-an-item); its `path` is a hint only |
 
-**What the forms select.** `{"guid"}` selects files only. `{"guid","number"}` selects a section of this type
-whose nearest file above it has this GUID, however deep it lies in it. When `number` is 24 (`18` in a text list),
-a freeform section with this GUID of its own in any file also fits; `changelist.md` gives GUID type lines the
-same meaning, so conversion maps directly in both directions.
-`{"volume"}` is a volume whose extended header has this GUID. `{"region"}` is a region with this name — `region` values in UTEF are fixed names, and a
-text list has the names that UEFITool shows. Converters match region names case-insensitively, except for four
-explicit renames, not case folds: `DevExp1` is `dev-exp1`, `DevExp2` is `dev-exp2`, `10GbE1` is `tgbe1`, and
-`10GbE2` is `tgbe2`. These four mappings are exceptions to case-insensitive matching. `{"microcode"}` fits an item whose `microcode` field is equal — checked at read time like the other forms,
-with the same rules for `which`. AMD has two forms of the ID: only the change can have the long form (such as
-`"0xa20f10"`), while the field in the tree always has the short one (such as `"0xa210"`); from short to long:
-`((id >> 8) << 16) | 0xf00 | (id & 0xff)`. This holds for `amd-microcode` only. Only the header counts: the
-processors an Intel update lists in its extended signature table are neither in the field nor found by a change.
-A bare `{"path"}` is not an item of a change: a path
-holds only for the writer's own tree, so a change names an item by place and type, never by path alone. A change with a pointing object needs `image` in the line `start`;
-the GUID-, volume-, region- and microcode-based changes need none.
+**What the forms select.** The classes here are the growing `kinds-of-items`, not the frozen `first-type`
+list, and no class is inferred from a field alone. `{"guid"}` selects files only. `{"guid","number"}`
+selects a section of this type whose nearest file above it has this GUID, however deep it lies in it. When
+`number` is 24 (`18` in a text list), a freeform section with this GUID of its own in any file also fits;
+`changelist.md` gives GUID type lines the same meaning, so conversion maps directly in both directions.
+`{"volume"}` is a volume whose extended header has this GUID. `{"region"}` finds only items whose literal
+`type` is `region` and whose `subtype` has this name; a new region gets a new `subtype`, never a type of its
+own. Region values in UTEF are Fixed-name values, and a text list has the names that UEFITool shows.
+Converters match region names case-insensitively, except for four explicit renames, not case folds: `DevExp1`
+is `dev-exp1`, `DevExp2` is `dev-exp2`, `10GbE1` is `tgbe1`, and `10GbE2` is `tgbe2`. These four mappings are
+exceptions to case-insensitive matching. `{"microcode"}` fits a known microcode item whose `microcode` field
+is equal — checked at read time like the other forms, with the same rules for `which`. A `microcode` field on
+padding or on an unknown type is never enough. AMD has two forms of the ID: only the change can have the long
+form (such as `"0xa20f10"`), while the field in the tree always has the short one (such as `"0xa210"`); from
+short to long: `((id >> 8) << 16) | 0xf00 | (id & 0xff)`. This holds for `amd-microcode` only. Only the header
+counts: the processors an Intel update lists in its extended signature table are neither in the field nor
+found by a change.
+A bare `{"path"}` is not an item of a change: a path holds only for the writer's own tree, so a change names
+an item by place and type, never by path alone. A change with a pointing object needs `image` in the line
+`start`; the GUID-, volume-, region- and microcode-based changes need none.
+- **Unknown names and risky trees in `changes`:** a list that names a type or region the reader doesn't know
+  is refused. When the reader holds both the tree and the image for fit checks,
+  **every form except a place with a known type**
+  is also refused if the tree has an item whose type the reader doesn't know and that carries `number`,
+  `guid` or `microcode`, or if a section lies in such an item without an item of the file kind between the two.
+  “Known” here
+  means the reader's growing name and kind lists, not `first-type`. This deliberately broad rule can refuse
+  an unrelated change rather than make six readers implement different ownership guesses. A patch by place
+  additionally requires the section kind in the growing classification. A newer reader that knows the name
+  and kind may accept a list an older reader refuses; it must resolve exactly the items these rules select,
+  never a wrong item. Readers that accept use the same literal names and fit rules.
+- **Reading a list is not applying it:** the place-and-known-type exemption above concerns only this
+  read-time refusal, and a program that applies a list refuses it if that needs something that it doesn't
+  know, such as how to pack the data around an item.
 
 - **A `patch`** is for sections only: its `item` is a GUID with `number`, or a pointing object of a section; any
   other item refuses the list. A patch line without `2/3` or `all` is the exception: it changes every section
@@ -766,8 +840,9 @@ the GUID-, volume-, region- and microcode-based changes need none.
   text line names that file; a sidecar is recognized on back-conversion by its name (`<list-file-name>.<N>.bin`
   beside the list); converting back, the sidecar file becomes `bytes` when it fits the line limit,
   otherwise a `file` naming the sidecar with its `sha256` and `size` as pins.
-  Pins do not survive the text form, and converters say so; rewrites preserve `x-` fields and unknown `subtype`
-  and `packing` names verbatim — taking them as `unknown` is interpretation only, not a rewrite. Byte, address and patch
+  Pins do not survive the text form, and converters say so; rewrites preserve `x-` fields and every open name the content allows verbatim — item `type`, `subtype` and
+  `packing`, and the six report words; an interpreted `unknown` view never replaces the source name. `changes`
+  still refuses what it does not know. Byte, address and patch
   hex strings are lower-case in UTEF (GUIDs stay capital); text hex digits are case-insensitive, and region names are case-insensitive except for the four explicit mappings above,
   and converters write upper-case hex in text lists. For a text list read from a pipe, the `list` hash is of the exact bytes
   read through the line feed where reading stopped; for a list given as single command-line words, it is of the unambiguous encoding defined in
@@ -835,28 +910,41 @@ present; for either form, no `sha256` means no hash comparison.
   including comments and empty lines; lines are separated by a line feed. The `list` field of `start` says which
   form the numbers refer to, and an
   outcome whose lines carry `line` without `list` refuses the stream.
-- **`refusal.reason`** is one of `build`, `not-parsed`, `other-tree`, `new-message`, `not-linked`, `container`,
-  `pfr-capsule`; **`error`** says more about the reason `build`, appears only with `reason` `build`, and is one of
-  `no-such-item`, `other-size`, `overlapping`, `items-dont-fill`, `not-packable`, `no-room`, `size-too-large`,
-  `places-change`, `not-placeable`, `has-to-stay`, `linked-two-ways`, `other-boot-block`, `other-unpacked-size`,
-  `overwrites-itself`, `unusable-stream`, `needs-newer-version`. **`missing`** is the count of bytes a change
-  lacks and appears only with `error` `no-room` or `size-too-large`.
-- **`tried` and `in_the_way`** are single objects (not lists), each with an `item`, a `text`, or both; the `items`
-  of a `question` are a list of such objects.
-- **`question.risk`** is the name that `--allow` takes: `broken-hash`, `unverified-hash`, `recovery`,
-  `moved-target`, `wrong-checksum`, `own-file`, `start-order`, `volume-version`, `larger-window`. `allowed` says
-  whether it was given — `false` is written, never left out. With a question that isn't allowed there is no new
-  image, and the program can be started again with the answer.
-- **`log.result`** is one of `changed`, `not-packed`, `copied`, `kept`, `right-now`, `replaced`, `packed`, `moved`,
-  `grown`, `linked`, `inserted`, `removed`, `not-linked`, `unaligned`, `renewed`, `passed`, `reordered`, `widened`,
-  `shrunk`, `other-header`, `new-version`, `stays`, `tried`, `failed`, `unchanged`.
-- **`ways_out`** is text for people, like every text: no reader acts on it. Fixed names for ways out would need a
-  new version.
-- **`exit` and the lines:** an outcome whose `exit` is `refused` carries one `refusal` line or more, one for each
-  thing that stands against the image, and may carry questions beside them; one whose `exit` is `open-questions` carries at least one
-  `question` with `allowed` false and no `refusal`; one whose `exit` is `done` carries no `refusal` and no
-  `question` with `allowed` false (an allowed question may still be recorded); an outcome with any other `exit`
-  may carry both.
+- **`refusal.reason`** has the publication-time values `build`, `not-parsed`, `other-tree`, `new-message`,
+  `not-linked`, `container` and `pfr-capsule`; later Fixed-name values are accepted and preserved. **`error`**
+  says more about the reason `build`, appears only with that literal reason, and has the publication-time
+  values `no-such-item`, `other-size`, `overlapping`, `items-dont-fill`, `not-packable`, `no-room`,
+  `size-too-large`, `places-change`, `not-placeable`, `has-to-stay`, `linked-two-ways`, `other-boot-block`,
+  `other-unpacked-size`, `overwrites-itself`, `unusable-stream` and `needs-newer-version`. Later values are
+  accepted except the draft names explicitly refused at the start; `needs-version3` always refuses. An unknown
+  or later `reason` is not `build` for this condition, so it has no `error`. **`missing`**
+  is the count of bytes a change lacks and appears only with the literal `error` `no-room` or
+  `size-too-large`; an unknown or later `error` has no `missing`.
+- **`tried` and `in_the_way`** are single objects (not lists), each with an `item`, a `text`, or both; the
+  `items` of a `question` are a list of such objects.
+- **`question.risk`** is the name that `--allow` takes: its publication-time values are `broken-hash`,
+  `unverified-hash`, `recovery`, `moved-target`, `wrong-checksum`, `own-file`, `start-order`, `volume-version`
+  and `larger-window`; later
+  Fixed-name values are accepted and preserved. `allowed` reports whether the user already gave that permission
+  — `false` is written, never left out. The `exit`, `allowed` and `new_image` rules below hold for every risk,
+  known or not. With a question that isn't allowed there is no new image. A program that starts a builder again
+  never allows a risk it doesn't know without asking its user.
+- **`log.result`** has the publication-time values `changed`, `not-packed`, `copied`, `kept`, `right-now`,
+  `replaced`, `packed`, `moved`, `grown`, `linked`, `inserted`, `removed`, `not-linked`, `unaligned`,
+  `renewed`, `passed`, `reordered`, `widened`, `shrunk`, `other-header`, `new-version`, `stays`, `tried`,
+  `failed` and `unchanged`; later Fixed-name values are accepted and preserved. A later value activates no new
+  condition without a new version.
+- **`ways_out`** is text for people, like every text: no reader acts on it. Fixed names for ways out would need
+  a new version.
+- **`exit` and the lines:** an outcome whose `exit` is `refused` carries one `refusal` line or more, one for
+  each thing that stands against the image, and may carry questions beside them; one whose `exit` is
+  `open-questions` carries at least one `question` with `allowed` false and no `refusal`; one whose `exit` is
+  `done` carries no `refusal` and no `question` with `allowed` false (an allowed question may still be
+  recorded); an outcome with any other `exit` may carry both. These rules are identical for known and later
+  risk words.
+- **Judging a report:** a program that sums up a report or judges by it names the words it doesn't know and
+  never counts them as good. A later word receives the same conditional treatment as an unknown one until a
+  new version gives it new meaning.
 
 ## Runs
 
@@ -865,10 +953,10 @@ A run carries at most one `state` line.
 | Kind | Fields | What it is |
 |---|---|---|
 | `module` | `id`, `role`, `item`, `text`, `wanted_for` | a driver that ran; always carries `id` and `role`. `role` is `main` or `needed`; `wanted_for` is a GUID, only with `needed`. No two `module` lines share an `id` |
-| `call` | `module`, `what`, `guid`, `number`, `ending`, `status`, `status_name`, `address`, `reason` | how a call of the driver ended; always carries `module`, `what` and `ending`. `what` is `entry`, `notification` or `handler`; `notification` requires `guid`, and `handler` may carry `guid` (a handler registered by GUID); a notification that has no GUID (SignalEvent, CheckEvent, WaitForEvent, a timer) is reported as a `message` line, not a `call`; `ending` is `returned`, `loop`, `waits`, `fault`, `limit`, `reset` or `exit`. One that `returned` carries `status` (an Address-form hex string) and no `reason`, and `status_name` (a fixed name) only with `status`; any other `ending` carries `reason` and no `status`; both or neither refuses the stream. `address` is an Address-form hex string |
+| `call` | `module`, `what`, `guid`, `number`, `ending`, `status`, `status_name`, `address`, `reason` | how a call ended; always `module`, `what` and `ending`. `what` is `entry`, `notification` or `handler`; `notification` requires `guid`, `handler` may carry `guid` for a handler registered by GUID, and `entry` carries no `guid`. A notification without a GUID (SignalEvent, CheckEvent, WaitForEvent or a timer) is a `message` line, not a `call`. Publication-time `ending` values are `returned`, `loop`, `waits`, `fault`, `limit`, `reset` and `exit`; later Fixed-name values are accepted. Only literal `returned` carries `status` (Address-form hex) and no `reason`, with `status_name` only beside `status`; every other ending, known or not, carries `reason` and no `status` or `status_name`, and both or neither refuses the stream. `address` is an Address-form hex string |
 | `interface` | `change`, `guid`, `module`, `provider`, `function`, `times` | what happened to a PPI or protocol; always carries `guid` and `change`. `change` is `installed`, `removed`, `found`, `called`, `missing`, `unmet`, `waited-for` or `stand-in`. `provider` is the driver it belongs to. When the field is present, it must be named by an earlier `module` line; without the field, the emulator made the interface. `function` is a count number |
 | `variable` | `module`, `guid`, `name`, `change`, `bytes` | the use of a variable; always carries `module`, `guid`, `name` and `change`. `change` is `read`, `missing`, `written` or `deleted`; `name` is Text and `bytes` may be empty |
-| `handler` | `module`, `how`, `guid`, `number`, `function` | an SMI handler that the driver registered; always carries `module`, `how` and `function`. `how` is `guid`, `any`, `software`, `sleep`, `io-trap`, `timer`, `gpi`, `power-button`, `standby-button` or `usb`, and `how` `guid` requires `guid`. `function` is an Address-form hex string |
+| `handler` | `module`, `how`, `guid`, `number`, `function` | an SMI handler that the driver registered; always `module`, `how` and `function`. Publication-time `how` values are `guid`, `any`, `software`, `sleep`, `io-trap`, `timer`, `gpi`, `power-button`, `standby-button` and `usb`; later Fixed-name values are accepted. Only literal `how` `guid` requires `guid` and forbids `number`; every other how has no `guid` and may have `number`. `function` is an Address-form hex string |
 | `access` | `module`, `how`, `where`, `address`, `size`, `from`, `times` | an access of an SMI handler to memory outside of SMRAM (`where` is `outside`) or to the communication buffer (`buffer`), by the code at `from`; always carries all seven fields. `how` is `read`, `write` or `run`; `address` and `from` are Address-form hex strings |
 | `code` | `code_type` or `port`, `value` | a status code, or a value written to a port for a display; always carries `value` (an Address-form hex string) and exactly one of `code_type` or `port` (both Address-form hex strings) |
 | `hob` | `number`, `bytes`, `module` | a HOB that the driver left, without its header; always carries `number` and `bytes`; `bytes` may be empty and `module` names the driver when known |
@@ -877,13 +965,15 @@ A run carries at most one `state` line.
 | `state` | `boot_mode`, `ignored_writes`, `buffer` | what was left at the end; always carries `boot_mode` (an Address-form hex string) and `ignored_writes` (a count number); `buffer` may be empty |
 
 Every run line that names a `module` or `provider` names one that an earlier `module` line has named, and a
-conditional field appears only where its condition holds (`wanted_for` only with `role` `needed`, `guid` only where
-the table requires or allows it, `number` in a `call` only with `what` `notification` or `handler` (optional in
-both — presence is restricted, absence is legal), `number` in a `handler` never with `how` `guid` and otherwise
-only when the program knows it and it is at most 2^53 - 1 (a missing `number` means not known or too large),
-`status_name`
-only with `status`), and a field the tables require under a condition is missing while its condition holds
-(`guid` with `what` `notification` or `how` `guid`); a violation refuses the stream.
+conditional field appears only where its condition holds (`wanted_for` only with `role` `needed`, `guid` only
+where the table requires or allows it, `number` in a `call` only with `what` `notification` or `handler`
+(optional in both — presence is restricted, absence is legal), `number` in a `handler` never with the literal
+`how` `guid` and otherwise only when the program knows it and it is at most 2^53 - 1 (a missing `number` means
+not known or too large), `status_name` only with `status`). A field the tables require under a condition is
+missing while its condition holds (`guid` with `what` `notification` or the literal `how` `guid`); a violation
+refuses the stream. Every ending other than the literal `returned`, known or not, requires `reason` and forbids
+`status` and `status_name`; every how other than the literal `guid`, known or not, forbids `guid`. The other
+run fields keep their closed value sets.
 
 - **A verdict** about a driver has to look at `made-up` and at interfaces that are `unmet`, `missing` or a
   `stand-in` too: they say how much of the result rests on the emulator.
@@ -904,7 +994,8 @@ The content-specific rules below apply to a content the reader supports; an unsu
   - in a content the reader supports, a line has no `kind` field, has a `kind` the reader doesn't know, or has a
     `kind` that doesn't belong to the stream's `content` — unknown kinds are never skipped;
   - its `format` is another one, or its `version` is not a whole number from 1 to 2^53 - 1, or is higher than the reader's;
-    lower versions are accepted, and each stream is read by the rules text and the schema of its own version;
+    lower versions are accepted, and each stream is read by the rules text and frozen baselines of its own version;
+    open name and kind lists may grow within a version as [Changing the format](#changing-the-format) states;
   - it doesn't name the image where it has to, names an image whose hash/size differ from an image the reader
     holds for this stream (refused in every content, compared before any further line is read), or names an image
     the reader does not hold at all when the reader applies the stream or looks for an item on a line that points
@@ -920,19 +1011,14 @@ The content-specific rules below apply to a content the reader supports; an unsu
     in an `outcome` end and exactly with `exit` `done` and no `plan`; `image` only in a `start`; `module` only on
     the run lines that list it (`call`, `interface`, `variable`, `handler`, `access`, `hob`, `service`) and on run
     messages; `continues` only on rest items; `alignment` only on items and never on the root —
-    every other field a kind doesn't list is skipped like an
-    unknown one outside `changes`, and refuses the stream in `changes`; a stream carries a draft's field name
-    in its old position (the positions are enumerated in the version note above), whether or not the new name is
-    also present; a value-conditional field appears where its condition does not hold (`name`
-    with `guid` in an item, `number` in an item on a type other than `file` or `section`, `microcode` in an item on
-    a type other than `intel-microcode` or `amd-microcode` or missing on those types, `guid` in an item on a
-    type other than `file`, `volume` or `section`, `guid` in a `handler` without `how` `guid`, `number` in a `handler` with
-    `how` `guid`, `guid` in a `call`
-    without `what` `notification` or `handler`, `subtype` in an item on a type that has no subtypes, `wanted_for`
-    without `role` `needed`, `status_name` without
-    `status`, `error` without `reason` `build`, `missing` without `error` `no-room` or `size-too-large`), an `end`
-    outside `changes` lacks `exit` or `exit_code`, an `end` in `changes` carries either of them, or a fixed value
-    is unknown and the field has no `unknown` value;
+    every other field a kind doesn't list is skipped like an unknown one outside `changes`, and refuses the stream
+    in `changes`; a stream carries a draft's field name in its old position (the positions are enumerated in the
+    version note above), whether or not the new name is also present; a field is there, or missing, against a
+    condition that [Values](#values), [Items](#items), [Outcomes](#outcomes) or [Runs](#runs) states for it,
+    including the frozen `first-type` and `first-type-with-subtype` rules for item fields, the global
+    `name`/`guid` exclusion, and the unknown-word conditions for reports. An `end` outside `changes` lacks
+    `exit` or `exit_code`, an `end` in `changes` carries
+    either of them, or a fixed value is unknown in a field that [Values](#values) keeps closed;
   - a **token rule** of [the JSON profile](#the-json-profile) is broken — in every token of the line, including
     inside skipped and `x-` fields (value rules apply to known fields only);
   - an item comes twice, before the one around it or out of the order of the rows; a `tree` carries no `item` line
@@ -959,7 +1045,8 @@ The content-specific rules below apply to a content the reader supports; an unsu
     value but `true`; or a stream that carries `data` when an earlier stream in the same stream file or pipe — refused or not — already carries `data`;
   - a line of a run is about a module or provider, in a field that its kind lists, that no line before it has named, two `module` lines share an
     `id`, a `call` carries both or neither of `status` and `reason` as its `ending` requires, a `call` carries
-    `number` without `what` `notification` or `handler` or lacks `guid` with `what` `notification`, a `handler`
+    `number` without `what` `notification` or `handler` or lacks `guid` with `what` `notification`,
+    or carries `guid` with `what` `entry`, a `handler`
     lacks `guid` with `how` `guid` or carries `number` with `how` `guid`, a `code` line carries
     both or neither of `code_type` and `port`, a run carries a second `state`, an outcome whose `exit` is `refused`
     carries no `refusal`, one whose `exit` is `open-questions` carries no `question` with `allowed` false or carries
@@ -994,8 +1081,10 @@ The content-specific rules below apply to a content the reader supports; an unsu
     implementation-defined and outside conformance.
 - **Skip** fields the reader doesn't know, outside `changes`. Unknown fields are not covered by the refuse rule
   above. Skip fields that begin with `x-` everywhere, in `changes` too; the rationale and the residual risk are
-  recorded in [Changing the format](#changing-the-format) under Own additions. Take a fixed name it doesn't know as `unknown` in
-  `subtype` and `packing`, outside `changes`.
+  recorded in [Changing the format](#changing-the-format) under Own additions. Open names are not skipped or
+  normalized: the reader keeps their literal source spelling and a separate interpreted/known view, compares
+  the source spelling, and preserves it on re-emission. A fixed name in a closed field is refused, not skipped.
+
 - **Never skip anything else in `changes`:** an unknown kind, field or value could be a condition, and a change made
   without it could be a wrong one. The whole list is refused, also if the unknown is in an object of a line, or in
   `start` or `end`.
@@ -1014,24 +1103,24 @@ The content-specific rules below apply to a content the reader supports; an unsu
   the input size several-fold, and a `P:` search costs the size of the body times the size of `find` per patch;
   readers bound derived memory and work accordingly, and never allocate from declared sizes without a verified data
   file.
-- **The schema** lists what the programs write that it comes with and the fixed-value set of each field, versioned
-  per stream version; this text says what readers accept and do and explains the values readers act on. A reader
-  doesn't refuse a line because the schema doesn't know an optional field in it, or because schema copies differ
-  within the tolerated same-version categories — it follows the rules above and the normative value sets of its
-  own version's schema, which together define conformance (a `type` value absent from that set refuses, as
-  [Values](#values) states). The meanings of
-  fixed values that this text doesn't explain are defined by the program that writes them, and must be written down
-  here before another program acts on them. Same-version field additions inside nested objects **outside
-  `changes`** (pointing objects in `findings`/`outcome`/`run`, `coverage`) rest on writer judgment that readers
-  cannot verify; that is an accepted residual risk. Inside `changes` — including `patches` objects — any new
-  field needs a new version, because old readers refuse unknown fields there.
-  Because readers skip fields a kind doesn't list outside `changes`, a same-version addition is safe as long as it
-  doesn't reuse a name this text restricts by name, or a value-conditional name, for a different meaning.
+- **The schema** guides what programs write and records the fixed values known to them; this text says what
+  readers accept and do. Its `first-type` and `first-type-with-subtype` lists are the frozen reader baseline;
+  `type` and `kinds-of-items` grow with the names and initial kinds known to writers and readers. A reader
+  doesn't refuse a line because its schema copy lacks an optional field or an open name, or because copies
+  differ within those growing lists. It follows the frozen baseline and the rules above, not a closed enum in
+  a later writer schema. Shared names keep their meaning and kind. The meanings of closed fixed values that
+  this text doesn't explain are defined by the program that writes them and must be written down here before
+  another program acts on them; open names carry no such permission to act. Same-version field additions inside
+  nested objects **outside `changes`** (pointing objects in `findings`/`outcome`/`run`, `coverage`) rest on
+  writer judgment that readers cannot verify; that is an accepted residual risk. Inside `changes` — including
+  `patches` objects — any new field needs a new version, because old readers refuse unknown fields there.
+  Because readers skip fields a kind doesn't list outside `changes`, a same-version addition is safe as long as
+  it doesn't reuse a name this text restricts by name, or a value-conditional name, for a different meaning.
 
 ## Limits
 
 Readers bound what they take, and writers stay within the bounds, so that readers supporting the same content
-refuse the same streams of that content — except where this text marks a rule may-refuse or reader-state-dependent
+refuse the same streams of that content — except where this text marks a rule may-refuse, reader-state-dependent or reader-knowledge-dependent
 (listed in [Decisions](#decisions)).
 **Read-time limits** (every reader refuses beyond them): a line of at most 1,048,576 bytes of UTF-8, excluding its
 line feed; a stream of at most 1,000,000 lines and at most 268,435,456 bytes including line feeds, however it
@@ -1063,33 +1152,28 @@ would be left out, both are left out and the tree ends before the one that comes
 
 ## Changing the format
 
-This text is the definition of version 1, and its rules don't change any more. Adding a field that is always there,
-for example, needs a new version; the tolerated same-version additions below follow these unchanged rules. Later
-editions of this version's text can only say the same more clearly. **The rules of a version bind from the first
-implementation of that version**, and streams of earlier drafts may be refused forever. **A writer gives a stream the
-lowest version that allows all of its lines**, so that a new item type does not raise the version of streams that
-don't use it. Each version ships its own rules text beside its schema, and a stream is read by the rules text and the
-schema of its own version. From the moment a program implements version 1, these rules hold:
-
+This text includes the additive-name compatibility correction made to version 1 in place.
+It creates no version 2. **From this corrected text onward, the rules of version 1 don't change any more.**
+Later editions can only say the same more clearly. Streams of earlier drafts may be refused forever, and the
+draft-field-name rule at the start is unchanged. **A writer gives a stream the lowest version that allows all
+of its lines.** Rules and frozen baselines are versioned per stream version; open name and kind lists may grow
+within version 1 as stated below.
 - **In the same version** a writer may add only what every old reader can safely take: optional fields outside
-  `changes` that don't change what the existing fields mean — a field that says something else about old ones, so
-  that skipping it would mislead, needs a new version —; fixed names in `subtype` and `packing`, which have an
-  `unknown` value; fixed names in `subtype` are allowed **only where the type already has subtypes** (adding a
-  first `subtype` to a type that had none changes what old readers must accept, so it needs a new version),
-  except names that can appear in `changes`
-  (region names), which need a new version; and fields that begin with `x-`. Reader conformance is defined by the
-  rules of this text together with the normative value sets of its version's schema: schema copies of one version
-  may differ only within these tolerated categories — never in the `type` enum or the file/volume/section
-  classification — and a reader never refuses a stream because a schema copy differs within them. The first-`subtype`
-  rule above is writer-side judgment readers cannot verify; that is an accepted residual risk, like the nested-object
-  one. The schema guides writers (every line fits the writer's own current schema).
-- **The rules of [Streams](#streams)**, the token rules and the limits of a line are the same in every version, so that a
-  reader finds the end of a stream that it can't read.
-- **A new version** is needed for everything else: new kinds of lines, new fields in `changes` or fields that are
-  always there, new fixed values of a field that has no `unknown` value, something removed, renamed or with another
-  meaning, or a writer leaving out what was always there. `version` is a whole number from 1 to 2^53 - 1; readers accept versions
-  up to their own, each stream read by the rules text and the schema of its own version, and refuse higher ones.
-  The schema and the rules text ship per version, and readers retain both for every version they accept.
+  `changes` that don't change what existing fields mean — a field that says something else about old ones, so
+  that skipping it would mislead, needs a new version —; fields that begin with `x-`; new `type`, `subtype` and
+  `packing` names, including a type's first `subtype` and new region names; the six open report words; and new
+  item types together with their initial kinds in `kinds-of-items`. These additions never edit `first-type` or
+  `first-type-with-subtype`, never make an old optional field required, and never change the meaning or kind of
+  a shared name. Writer schemas may require markers for a new kind; readers accept them missing as
+  [Values](#values) states. Same-version schema copies may differ in these growing lists and in no frozen rule.
+- **The rules of [Streams](#streams)**, the token rules and the limits of a line are the same in every version,
+  so that a reader finds the end of a stream that it can't read.
+- **A new version** is needed for new kinds of lines, new fields in `changes` or fields that are always there,
+  new fixed values in a closed field, a new condition on an open word, something removed, renamed or with
+  another meaning, a shared type getting another kind, or a writer leaving out what was always there. A brand-
+  new item type and its initial kind do not need one by themselves. `version` is a whole number from 1 to
+  2^53 - 1; readers accept versions up to their own, each stream read by the rules and frozen baselines of its
+  version, and refuse higher ones. Readers retain those rules and baselines for every version they accept.
 - **Own additions:** fields that begin with `x-` never become a part of the format. Every reader skips them, in
   `changes` too. The rationale is not that they can't be conditions — a writer could put one there — but that they
   never become part of the format; the residual risk of a writer that puts a condition in an `x-` field, which
@@ -1181,10 +1265,15 @@ schema of its own version. From the moment a program implements version 1, these
 - **Apply-time caps bind only the applying builder:** a list whose application would exceed them is not applied
   and the outcome carries `exit` `wrong-list`; work within the caps is not a refusal criterion, and a reader that
   only reads or re-saves never evaluates them.
-- **The schema is versioned per stream version,** and reader conformance follows the text's rules together with
-  the normative value sets of the reader's own version's schema: copies may differ only within the tolerated
-  same-version categories, never in the `type` enum or the file/volume/section classification, and a reader never
-  refuses a stream because a copy differs within those categories.
+- **Reader knowledge can change acceptance of `changes` only:** an older reader may refuse a list whose type,
+  region or risky tree it doesn't know, while a newer reader that knows the name and kind may accept it. The
+  newer reader must resolve every item correctly; no reader may resolve a wrong one. Trees, findings, outcomes
+  and runs keep the same acceptance and literal places and names across readers.
+- **The schema has frozen baselines and growing lists per stream version:** `first-type` and
+  `first-type-with-subtype` never follow a later schema; `type` and `kinds-of-items` may grow within version 1.
+  Reader conformance follows the text and those frozen baselines. Same-version copies may differ only in the
+  growing lists, never in a frozen rule or in the meaning or kind of a shared name.
+
 - **Field names are not reused within a line kind** — `position`, `offset`, `code_type` have names of their own —
   and the cross-kind meanings of `number` and `at`, and the form of every field, are listed in [Values](#values).
 - **The log and the information panel** come only when asked for. They are long, and mostly text for people.
@@ -1206,14 +1295,14 @@ and refusal reasons.
 
 For a content the reader supports, a reader may refuse a stream for any of its violations in any order — a vector
 passes when the stream is refused for any of those violations, not merely because its content is unsupported.
-Files whose names begin with `changes` (including `changes.utef` itself) are read against the image and tree of
-`tree.utef`, with fit checks running as [Pointing](#pointing-to-an-item) states for a reader that holds BOTH the
+Files whose names begin with `changes` (including `changes.utef` itself) are read against the image and tree named
+for them in `tests/vectors.json` (`tree.utef` by default), with fit checks running as [Pointing](#pointing-to-an-item) states for a reader that holds BOTH the
 tree and the image — so the `refused/changes_*` vectors are refused at read time under these preconditions. A
 program runs the files of the contents it supports and the files whose content can't be told, and refuses the
 others as unsupported; an unsupported-content refusal does not satisfy a content-specific expectation in the
-table below. **Constraints on the examples:** an accepted example contains no unknown kind of line,
-no bare-path change item, every outcome carrying `line` carries `list`, and `tree.utef` includes one item with a
-declared `alignment`.
+table below. **Constraints on the examples:** an accepted example contains no unknown kind of line and no bare-path change
+item; every outcome carrying `line` carries `list`, and `tree.utef` includes one item with a declared
+`alignment`. Open names and report words are allowed only as [Values](#values) specifies.
 
 **Options and output:** `--tree` takes the first stream of its file. `--no-image` overrides the image taken
 from `--tree`'s data file. `--image` together with `--no-image` is contradictory and exits 2; `--image` with
@@ -1231,7 +1320,7 @@ therefore remains accepted-with-warning with exit 0.
 | `outcome.utef`, `outcome_no_room.utef`, `outcome_question.utef` | read a saved image, a refusal, and one open question; each carries `list` for its `line` numbers, and `new_image` exactly with `exit` `done` |
 | `run.utef` | list the one message, and point it to the driver |
 | `no_image.utef` | say what the problem was; the `problem` line is followed only by `end`, and `end` carries an `exit` other than `done` |
-| `newer.utef` | read the same 17 items as in `tree.utef`, take the packed section's `packing` as `unknown` (a name a later writer added in the same version — the stream carries `version` 1 and is readable by a version-1 reader), and skip the field `made_with` — unknown fields are not covered by the refuse rule |
+| `newer.utef` | read the same 17 items as in `tree.utef`, preserve the packed section's literal `packing` `lzma-9` and report it as unknown in the interpreted view, accept the new literal item type and subtype names and the first subtype on a known type, and skip the field `made_with` |
 | `two_streams.utef` | two complete streams in one file, read one by one (named differently from `refused/second_start.utef` so test harnesses do not confuse them) |
 | `empty.utef` | a file of zero bytes: zero streams, accepted |
 | `outcome_plan.utef` | an outcome whose `start` carries `plan`: `exit` `done` with no `new_image` and no `written`, legal only with `plan` |
@@ -1240,8 +1329,9 @@ therefore remains accepted-with-warning with exit 0.
 | `changes_which_all.utef` | accepted: `which` `all` selects both files with the shared GUID, in numeric path order as `0.0.0` and `0.0.1` |
 | `packed_parent_with_children.utef` | accepted: an item with `packing` and no `inner` has children in its body as it is, with the ordinary footprint, offset-order and non-overlap rules |
 | `tree_joined.utef` | accepted: a joined item and its rest item, 20 items in all, with places recomputed by the general formula |
-| `tests/run.py` | makes further streams in a temporary folder, among them one at each limit and one a step over it, and those with every fixed name of the schema and with an unknown one in each field. `tests/README.md` says what each script makes |
-| `refused/*.utef` | refuse each single-stream file; for multi-stream files, `tests/vectors.json` states the expectation of each stream. Those whose names begin with `changes_` are for the image of `tree.utef`. Required are among others: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `problem_tree_wrong_data.utef`, `no_image_data_without_image.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_with_done.utef`, `report_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `name_with_guid.utef`, `subtype_on_none.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `handler_number_with_guid.utef`, `run_second_state.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef` |
+| `tests/run.py` | makes further streams in a temporary folder, among them one at each limit and one a step over it, and those with every fixed name of the schema and with an unknown one in each field. The nine open field names (ten object/field pairs, because the pointing object's `type` counts separately) accept unknown names outside `changes` with their stated conditions; every other field with a list of names refuses them. `tests/README.md` says what each script makes |
+| `refused/*.utef` | refuse each single-stream file; for multi-stream files, `tests/vectors.json` states the expectation of each stream. Those whose names begin with `changes_` use the image and tree named for them in `tests/vectors.json`. Required are among others: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `problem_tree_wrong_data.utef`, `no_image_data_without_image.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_with_done.utef`, `report_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `name_with_guid.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `handler_number_with_guid.utef`, `run_second_state.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef` |
+| Compatibility vectors | Accepted are `subtype_on_none.utef`, `newer.utef`, `new_region.utef`, `new_microcode.utef`, `new_type_with_number.utef`, `new_type_without_number.utef`, `new_type_with_number_only.utef`, `new_type_with_guid_only.utef`, `new_type_of_the_root.utef`, `new_types_same_place.utef`, `finding_new_type.utef`, `changes_place_beside_new_type.utef`, `changes_new_region_by_place.utef`, `changes_beside_harmless_type.utef`, `changes_new_type_without_image.utef` (no fit checks without the tree/image pair), `outcome_new_words.utef`, `run_new_words.utef`, `outcome_new_risk_allowed.utef` and `outcome_new_risk_open.utef`. Refused are `refused/new_type_twice_at_a_place.utef`, `refused/new_type_with_name_and_guid.utef`, the unknown-name refusals `refused/changes_new_type.utef` and `refused/changes_new_region.utef`, the risky-tree refusals `refused/changes_new_file_type.utef`, `refused/changes_beside_new_type.utef`, `refused/changes_section_in_new_type.utef`, `refused/changes_microcode_new_type.utef`, `refused/changes_microcode_beside_new_type.utef`, `refused/changes_region_beside_new_type.utef` and `refused/changes_volume_beside_new_type.utef`, `refused/refusal_new_reason_with_error.utef`, `refused/refusal_new_error_with_missing.utef`, `refused/handler_new_how_with_guid.utef`, `refused/call_new_ending_with_status.utef`, `refused/call_new_ending_without_reason.utef`, `refused/outcome_new_risk_open_and_done.utef` and `refused/outcome_old_error.utef` (the draft `needs-version3`). Every reader that hands an open name on returns it literally |
 
 - **Image cases:** `wrong_image.utef` exercises the mismatch case (the reader holds a DIFFERENT image — refused
   in every content); `image_not_held.utef` exercises the no-image case (the reader is given
@@ -1271,14 +1361,18 @@ therefore remains accepted-with-warning with exit 0.
 
 - **Bytes that are no UTF-8** aren't in an example, as these are text files. A reader's own test has such a line, and
   refuses it.
-- **Writers:** every line fits the schema of its version, and a reader of another program takes the stream.
-- **Both ways:** changes that are read and written again are the same objects, with `file`, its pins and `bytes` as
-  they were, `x-` fields preserved, and sidecar files copied beside the new stream (one that is there already
+- **Writers:** every line fits the writer schema of its version, and a reader of another program takes the stream,
+  subject only to the reader-knowledge exception for `changes` stated in [Decisions](#decisions).
+- **Both ways:** changes that are read and written again are the same objects, with `file`, its pins and `bytes`
+  as they were, `x-` fields preserved, and sidecar files copied beside the new stream (one that is there already
   isn't written over: with the same bytes it is the copy, with others the program refuses); a list turned into
-  text and back keeps its changes when
-  converter and reader share a tree (the conversion resolves places against the converter's tree), but not its
-  comments and quoting, and pins do not survive the text form — converters say so; a place-based `patch` refuses the conversion with a remark. A text list that names an absolute path or a
-  name breaking the `file` rules cannot be converted and is refused with a remark.
-- **Places:** for every item of an image, looking for its place and type gives this item and never a second one,
+  text and back keeps its changes when converter and reader share a tree (the conversion resolves places against
+  the converter's tree), but not its comments and quoting, and pins do not survive the text form — converters say
+  so; a place-based `patch` refuses the conversion with a remark. A text list that names an absolute path or a
+  name breaking the `file` rules cannot be converted and is refused with a remark. Every reader's tree and report
+  re-emission likewise preserves each open source name literally and keeps any interpreted/known view separate;
+  `changes` refuses unknown instructions instead of normalizing them.
+
+- **Places:** for every item of an image, looking for its place and literal type name gives this item and never a second one,
   and recomputing the place by the formula of [Items](#items) — including the exact `chunks` and joined ranges —
   gives the declared one.

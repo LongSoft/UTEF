@@ -39,7 +39,7 @@ void test_lines() {
     REFUSES(outcome(line("note", "\"text\":\"a\",\"line\":1")), "`line`");
     ACCEPTS(outcome(line("log", "\"result\":\"changed\",\"text\":\"a\",\"packed_size\":1,\"causes\":[" + ITEM + "]")));
     REFUSES(outcome(line("log", "\"result\":\"changed\",\"text\":\"a\",\"packed_size\":0")), "`packed_size`");
-    REFUSES(outcome(line("log", "\"result\":\"eaten\",\"text\":\"a\"")), "`result`");
+    REFUSES(outcome(line("log", "\"result\":\"Eaten\",\"text\":\"a\"")), "`result`");
     REFUSES(outcome(line("log", "\"result\":\"changed\",\"text\":\"a\",\"causes\":[]")), "`causes`");
     ACCEPTS(outcome(message("")));
 }
@@ -74,7 +74,7 @@ void test_refusals_and_questions() {
     ACCEPTS(outcome("", end("nothing-to-change")));
     REFUSES(outcome(replaced(open, ",\"allowed\":false", ""), end("open-questions")), "`allowed` is missing");
     REFUSES(outcome(replaced(open, "false", "0"), end("open-questions")), "`allowed`");
-    REFUSES(outcome(replaced(open, "recovery", "danger"), end("open-questions")), "`risk`");
+    REFUSES(outcome(replaced(open, "recovery", "a danger"), end("open-questions")), "`risk`");
     // An outcome with a `problem` has no such lines
     const std::string problem = line("problem", "\"text\":\"a\"");
     REFUSES(outcome(problem, end("refused")), "no line is a `refusal`");

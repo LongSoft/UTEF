@@ -11,7 +11,8 @@ int main() {
     static const Test TESTS[] = {
         {"hardening", test_hardening}, {"forms", test_forms}, {"json", test_json}, {"streams", test_streams},
         {"tree", test_tree}, {"places", test_places}, {"split items", test_split_items}, {"outcome", test_outcome},
-        {"run", test_run}, {"changes", test_changes}, {"held", test_held}, {"limits", test_limits}
+        {"run", test_run}, {"changes", test_changes}, {"new names", test_new_names}, {"held", test_held},
+        {"limits", test_limits}
     };
     for (const Test& test : TESTS) {
         const unsigned checks = count_of_checks(), failures = count_of_failures();

@@ -20,7 +20,7 @@ enum {
 
 typedef enum utef_form {
     FORM_TEXT,
-    FORM_NAME,  /* A fixed name that can be one nobody has written down */
+    FORM_NAME,  /* A fixed name, also one that is not known here */
     FORM_ONE_OF, /* One of the names of the field, and no other */
     FORM_CODE,
     FORM_NUMBER,

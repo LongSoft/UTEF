@@ -110,6 +110,8 @@ func str(is func(string) bool, what string) form {
 	}
 }
 
+// oneOf is the form of a field whose names are all known. A field that can get new ones within the version has the form
+// fixedName, and an unknown one there is none of those that a rule names.
 func oneOf(set nameSet) form {
 	return str(func(s string) bool { return set[s] }, "value that this field can have")
 }

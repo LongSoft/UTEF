@@ -137,8 +137,8 @@ void test_fields() {
                     + "\",\"at\":0,\"header\":0,\"body\":5,\"place\":[{\"at\":0,\"size\":5}]" + more + "}\n");
     };
     ACCEPTS(one("free-space", ""));
-    REFUSES(one("free-space", ",\"subtype\":\"raw\""), "`subtype`");
-    REFUSES(one("free-spaces", ""), "`type`");
+    ACCEPTS(one("free-space", ",\"subtype\":\"raw\""));  // A type can get its first subtype later
+    ACCEPTS(one("free-spaces", ""));
     REFUSES(one("volume", ""), "`subtype` is missing");
     ACCEPTS(one("volume", ",\"subtype\":\"ffs2\""));
     ACCEPTS(one("volume", ",\"subtype\":\"a-later-name\""));

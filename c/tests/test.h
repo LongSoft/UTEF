@@ -92,6 +92,7 @@ void test_forms(void);
 void test_streams(void);
 void test_trees(void);
 void test_split_items(void);
+void test_names(void);
 void test_search(void);
 void test_changes(void);
 void test_outcomes(void);

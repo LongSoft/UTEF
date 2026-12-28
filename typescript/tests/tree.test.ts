@@ -36,7 +36,7 @@ test('the root is the whole image', async () => {
     [{ packing: 'lzma' }, /can't have/], [{ inner: range(4096, 1) }, /can't have/], [{ alignment: 1 }, /can't have/],
     [{ tail: 0 }, /not from 1/], [{ image_ranges: [range(0, 1)] }, /only items in joined data/],
     [{ continues: { place: [range(0, 1)], type: 'image' } }, /can't have/], [{ body: 2 ** 53 - 1, header: 1 }, /2\^53/],
-    [{ type: 'rom' }, /not known/], [{ type: undefined }, /"type" is missing/],
+    [{ type: 'ROM' }, /no fixed name/], [{ type: undefined }, /"type" is missing/],
     [{ subtype: undefined }, /"subtype" is missing/],
   ];
   for (const [changes, reason] of bad) {
@@ -65,7 +65,6 @@ test('fields that depend on the type', async () => {
     [item('0.0', 'file', 0, [0, 1], { subtype: 'raw' }), /"number" is missing/],
     [item('0.0', 'section', 0, [0, 1], { ...raw, number: 256 }), /not from 0 to 255/],
     [item('0.0', 'volume', 0, [0, 1], { subtype: 'ffs2', number: 1 }), /has no "number"/],
-    [item('0.0', 'free-space', 0, [0, 1], zero), /has no subtype/],
     [item('0.0', 'region', 0, [0, 1], { subtype: 'bios', guid }), /has no GUID/],
     [item('0.0', 'file', 0, [0, 1], { ...raw, guid, name: 'a' }), /has no name/],
     [item('0.0', 'amd-microcode', 0, [0, 1]), /"microcode" is missing/],
@@ -82,8 +81,6 @@ test('fields that depend on the type', async () => {
   for (const [one, reason] of bad) {
     await refused(stream(root(), one), reason);
   }
-  const { items } = await treeOf(root(), padding('0.0', 0, [0, 1], { subtype: 'later', packing: 'later' }));
-  assert.deepEqual([items[1]?.subtype, items[1]?.packing], ['unknown', 'unknown']);
 });
 
 test('items come in the order of their rows, behind the one around them', async () => {

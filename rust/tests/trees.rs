@@ -211,10 +211,10 @@ fn types_have_their_fields() {
     assert!(!one(&format!(r#"{file},"number":1{guid},"name":"a""#)));
     assert!(one(r#","type":"file","subtype":"later","number":1"#) && !one(r#","type":"file","number":1"#));
     assert!(!one(r#","type":"file","subtype":"Later","number":1"#));
-    assert!(one(r#","type":"free-space""#) && !one(r#","type":"free-space","subtype":"unknown""#));
+    assert!(one(r#","type":"free-space""#) && one(r#","type":"free-space","subtype":"later""#));
     assert!(one(&format!(r#","type":"volume","subtype":"ffs2"{guid}"#)));
     assert!(!one(r#","type":"volume","subtype":"ffs2","number":1"#));
-    assert!(!one(&format!(r#","type":"region","subtype":"bios"{guid}"#)) && !one(r#","type":"later""#));
+    assert!(!one(&format!(r#","type":"region","subtype":"bios"{guid}"#)) && !one(r#","type":"region""#));
     assert!(one(r#","type":"intel-microcode","microcode":"0x906ea""#) && !one(r#","type":"intel-microcode""#));
     assert!(!one(r#","type":"padding","subtype":"zero","microcode":"0x1""#));
     for (rest, is_good) in [
@@ -226,6 +226,48 @@ fn types_have_their_fields() {
     ] {
         assert_eq!(one(rest), is_good, "{rest}");
     }
+}
+
+#[test]
+fn any_other_type_has_its_fields_or_not() {
+    let one = |rest: &str| tree(&[item("0.0", 0, 9, "0+9", &format!(r#","type":"later"{rest}"#))]).starts_with('+');
+    let guid = format!(r#","guid":"{}""#, GUIDS[0]);
+    let fields = [r#","subtype":"later""#, ",\"number\":255", guid.as_str(), r#","microcode":"0x906ea""#];
+    for choice in 0..1 << fields.len() {
+        let some = fields.iter().enumerate().filter(|(i, _)| choice >> i & 1 == 1).map(|(_, field)| *field);
+        assert!(one(&some.collect::<String>()), "{choice}");
+    }
+    // Their form counts as ever, and so does the rule on name and guid
+    for bad in [
+        r#","subtype":"Later""#, ",\"subtype\":7", ",\"number\":256", r#","number":"1""#, r#","guid":"later""#,
+        ",\"microcode\":7", r#","microcode":"906ea""#, &format!(r#"{guid},"name":"a""#),
+    ] {
+        assert!(!one(bad), "{bad}");
+    }
+    assert!(tree(&[item("0.0", 0, 9, "0+9", r#","type":"Later""#)]).starts_with('-'));
+    assert_eq!(say(&[&start("tree", ""), &root().replace("\"image\",", "\"later\","), &end("done")]), "+tree 1");
+}
+
+#[test]
+fn types_are_the_same_if_their_names_are() {
+    let two = |outer: &str, inner: &str| {
+        let one = |path: &str, kind: &str| item(path, 0, 9, "0+9", &format!(r#","type":"{kind}""#));
+        tree(&[one("0.0", outer), one("0.0.0", inner)])
+    };
+    assert_eq!(two("later", "later-too"), "+tree 3");
+    assert!(two("later", "later").contains("same place and type"));
+    // The two parts of an item
+    let own_type = r#""type":"padding","subtype":"data""#;
+    let first = with(joined(), 0, own_type, r#""type":"later""#);
+    let both = with(first.clone(), 2, own_type, r#""type":"later""#);
+    let continues = |kind: &str| {
+        with(both.clone(), 2, r#""type":"padding"}"#, &format!(r#""type":"{kind}"}}"#))
+    };
+    assert_eq!(tree(&continues("later")), "+tree 4");
+    refuses(&continues("later-too"), "no item fits");
+    refuses(&continues("padding"), "no item fits");
+    let other = with(first, 2, own_type, r#""type":"later-too""#);
+    refuses(&with(other, 2, r#""type":"padding"}"#, r#""type":"later"}"#), "another type");
 }
 
 #[test]

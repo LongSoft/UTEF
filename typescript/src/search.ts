@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Finds the items that other streams point to
+import { types } from './item.ts';
 import type { Item } from './item.ts';
+import { Known } from './known.ts';
+import { FILES, MICROCODES, REGIONS, SECTIONS, VOLUMES } from './names.ts';
 import type { Pointer, Range } from './objects.ts';
-import { refuse } from './refusal.ts';
+import { refuse, show } from './refusal.ts';
 import type { Tree } from './tree.ts';
+
+const files = new Known(FILES);
+export const sections = new Known(SECTIONS);
+const volumes = new Known(VOLUMES);
+const microcodes = new Known(MICROCODES);
+const regions = new Known(REGIONS);
 
 /** The index of the last item that begins at this offset or before it, or -1 */
 function lastBefore(items: readonly Item[], offset: number): number {
@@ -59,10 +68,10 @@ export function longId(id: string): string {
 /** The groups that an item is in. "File" is the nearest file above it */
 function groupsOf(item: Item, file: Item | undefined): Set<string> {
   const groups = new Set<string>();
-  if (item.type === 'file' && item.guid !== undefined) {
+  if (files.has(item.type) && item.guid !== undefined) {
     groups.add(fileGroup(item.guid));
   }
-  if (item.type === 'section' && item.number !== undefined) {
+  if (sections.has(item.type) && item.number !== undefined) {
     if (file?.guid !== undefined) {
       groups.add(sectionGroup(file.guid, item.number));
     }
@@ -70,13 +79,13 @@ function groupsOf(item: Item, file: Item | undefined): Set<string> {
       groups.add(sectionGroup(item.guid, item.number));
     }
   }
-  if (item.type === 'volume' && item.guid !== undefined) {
+  if (volumes.has(item.type) && item.guid !== undefined) {
     groups.add(volumeGroup(item.guid));
   }
-  if (item.type === 'region' && item.subtype !== undefined) {
+  if (item.type === 'region' && item.subtype !== undefined && regions.has(item.subtype)) {
     groups.add(regionGroup(item.subtype));
   }
-  if (item.microcode !== undefined) {
+  if (microcodes.has(item.type) && item.microcode !== undefined) {
     groups.add(microcodeGroup(item.microcode));
     if (item.type === 'amd-microcode') {
       groups.add(microcodeGroup(longId(item.microcode)));
@@ -85,12 +94,25 @@ function groupsOf(item: Item, file: Item | undefined): Set<string> {
   return groups;
 }
 
+/** An item on the way down through the tree */
+interface Open {
+  readonly item: Item;
+  /** The nearest file, which can be the item itself */
+  readonly file: Item | undefined;
+  /** An item of an unknown type, which can be the item itself, if there is no file between it and what comes below */
+  readonly unknown: Item | undefined;
+  /** The row of the next item in it */
+  next: number;
+}
+
 export class Search {
   readonly tree: Tree;
   private readonly root: Item;
   private readonly atPoints = new Map<string, Item | undefined>();
   private readonly pathsOf = new WeakMap<readonly Item[], readonly string[]>();
   private groups: Map<string, Item[]> | undefined;
+  /** An item that could be a file, section, volume or microcode update without anybody here knowing it */
+  private doubtful: Item | undefined;
 
   /** The tree has to be complete */
   constructor(tree: Tree, root: Item) {
@@ -122,9 +144,13 @@ export class Search {
     return this.atPoints.get(key);
   }
 
-  /** The items of a group, in the order of their paths */
+  /** The items of a group, in the order of their paths. Refuses if an item could be in it without anybody knowing */
   group(name: string): readonly Item[] {
     this.groups ??= this.sort();
+    if (this.doubtful !== undefined) {
+      const { path, type } = this.doubtful;
+      refuse(`nobody can tell what is meant, as the item ${path} of the tree has the unknown type ${show(type)}`);
+    }
     return this.groups.get(name) ?? [];
   }
 
@@ -135,11 +161,20 @@ export class Search {
     return paths;
   }
 
-  /** Puts all items into their groups. It goes through them without calling itself, in the order of their paths */
+  /**
+   * Puts all items into their groups, and looks for one that is doubtful. It goes through them without calling itself,
+   * in the order of their paths.
+   */
   private sort(): Map<string, Item[]> {
     const groups = new Map<string, Item[]>();
-    const open: { readonly item: Item; readonly file: Item | undefined; next: number }[] = [];
-    const enter = (item: Item, file: Item | undefined): void => {
+    const open: Open[] = [];
+    const enter = (item: Item, { file, unknown }: Partial<Open>): void => {
+      const isUnknown = !types.has(item.type);
+      if (isUnknown && (item.number ?? item.guid ?? item.microcode) !== undefined) {
+        this.doubtful ??= item;
+      } else if (sections.has(item.type)) {
+        this.doubtful ??= unknown; // The section could belong to it, and not to the file around it
+      }
       for (const name of groupsOf(item, file)) {
         const group = groups.get(name);
         if (group === undefined) {
@@ -148,15 +183,19 @@ export class Search {
           group.push(item);
         }
       }
-      open.push({ item, file: item.type === 'file' ? item : file, next: 0 });
+      if (files.has(item.type)) {
+        open.push({ item, file: item, unknown: undefined, next: 0 });
+      } else {
+        open.push({ item, file, unknown: isUnknown ? item : unknown, next: 0 });
+      }
     };
-    enter(this.root, undefined);
+    enter(this.root, {});
     for (let last = open.at(-1); last !== undefined; last = open.at(-1)) {
       const child = last.item.children[last.next++];
       if (child === undefined) {
         open.pop();
       } else {
-        enter(child, last.file);
+        enter(child, last);
       }
     }
     return groups;

@@ -13,8 +13,9 @@ typedef struct made {
 
 #define TYPES 13
 
+/* Some of them are not known */
 static const char *const types[TYPES] = {"free-space", "sound", "nsdb-store", "ftw-store", "fdc-store", "gpnv-store",
-    "lenv-store", "vss2-store", "option-rom", "sysf-store", "smbios-table", "hp-rom-layout", "evsa-store"};
+    "lenv-store", "vss2-store", "option-rom", "new-type", "new-table", "new-type-1", "other"};
 
 /* Adds an item with children, each of another type than its parent and the ones next to it. place is that of the space
    around it with a space behind it, and start_at is where the item is in it */
@@ -134,7 +135,7 @@ static uint32_t find_slowly(const utef_tree *U_NONNULL tree, const utef_pointer 
         const utef_item one = utef_tree_item(tree, number);
         utef_range place[UTEF_MOST_RANGES];
         if (place_of(tree, number, place) == p->range_count && has_same_ranges(place, p->place, p->range_count) &&
-            utef_type_number(words(one.type)) == p->type)
+            utef_text_is(p->type, one.type))
             return number;
     }
     return UTEF_NONE;
@@ -178,7 +179,7 @@ static utef_pointer make_pointer(const utef_tree *U_NONNULL tree)
     uint32_t changed;
     memset(&p, 0, sizeof p);
     p.range_count = place_of(tree, number, p.place);
-    p.type = utef_type_number(words(dice(3) == 0 ? types[dice(TYPES)] : one.type));
+    p.type = words(dice(3) == 0 ? types[dice(TYPES)] : one.type);
     if (dice(8) == 0 && p.range_count < UTEF_MOST_RANGES) {
         p.place[p.range_count].at = dice(60);
         p.place[p.range_count++].size = dice(10);
@@ -287,6 +288,8 @@ static void test_fallback(void)
     item(&d, "0.1", "sound", 50, 0, 0, "50+0", "");
     item(&d, "0.2", "sound", 60, 0, 10, "60+10", "");
     item(&d, "0.3", "free-space", 70, 0, 10, "70+10", "");
+    item(&d, "0.3.0", "new-type", 70, 0, 10, "70+10", "");
+    item(&d, "0.3.0.0", "sound", 70, 0, 10, "70+10", "");
     end(&d, "done");
     tree = tree_of(&d);
     CHECK(tree != NULL);
@@ -307,9 +310,14 @@ static void test_fallback(void)
     expect_finding(tree, "14+35 20+10", "sound", "", "findings 2:0.0.0");
     expect_finding(tree, "60+10 20+10", "free-space", "", "findings 2:0.2");
     expect_finding(tree, "50+0", "free-space", "", "findings 2:0.1");
-    expect_finding(tree, "70+0", "free-space", "", "findings 2:0.3"); /* At the end of one and the begin of another */
+    expect_finding(tree, "70+0", "free-space", "", "findings 2:0.3.0.0"); /* The end of one and the begin of another */
+    expect_finding(tree, "70+10", "free-space", "", "findings 2:0.3");
+    expect_finding(tree, "70+10", "new-type", "", "findings 2:0.3.0");
+    expect_finding(tree, "70+10", "newer-type", "", "findings 2:0.3.0.0"); /* That is in no item */
+    expect_finding(tree, "71+1", "new-type", "", "findings 2:0.3.0.0");
+    expect_finding(tree, "70+10", "New-type", "", "no");
     expect_finding(tree, "50+0", "sound", "", "findings 2:0.1");
-    expect_finding(tree, "80+0", "sound", "", "findings 2:0.3");
+    expect_finding(tree, "80+0", "sound", "", "findings 2:0.3.0.0");
     expect_finding(tree, "100+0", "sound", "", "findings 2:0");
     expect_finding(tree, "0+100 5+5", "padding", "", "findings 2:0");
     expect_finding(tree, "95+10", "sound", "", "no");
@@ -321,11 +329,16 @@ static void test_fallback(void)
     p.range_count = UTEF_MOST_RANGES + 1;
     CHECK(utef_tree_find(tree, &p) == UTEF_NONE && utef_tree_find_around(tree, &p) == UTEF_NONE);
     p.range_count = 1;
+    p.place[0].size = 100; /* That of the root, but without a type */
+    CHECK(utef_tree_find(tree, &p) == UTEF_NONE && utef_tree_find_around(tree, &p) == 0);
+    p.type = words("padding");
+    CHECK(utef_tree_find(tree, &p) == 0);
+    p.type = words("nothing");
+    CHECK(utef_tree_find(tree, &p) == UTEF_NONE && utef_tree_find_around(tree, &p) == 0);
     p.place[0].at = 1;
     p.place[0].size = UINT64_MAX;
     CHECK(utef_tree_find(tree, &p) == UTEF_NONE && utef_tree_find_around(tree, &p) == UTEF_NONE);
     CHECK(utef_tree_child(tree, 0, 1) == 5 && utef_tree_child(tree, 0, 4) == UTEF_NONE);
-    CHECK(utef_type_number(words("nothing")) == UTEF_NONE);
     utef_tree_free(tree);
     doc_free(&d);
 }

@@ -20,25 +20,20 @@ const LISTS: readonly (readonly [name: string, text: string, ...way: string[]])[
   ['ACTIONS', 'What a change does', 'line-change', 'do'],
   ['PARTS', 'The parts of an item that can be replaced', 'line-change', 'part'],
   ['POSITIONS', 'Where something is inserted', 'line-change', 'position'],
-  ['REFUSAL_REASONS', 'Why an image can\'t be saved', 'line-refusal', 'reason'],
-  ['BUILD_ERRORS', 'What went wrong in a build', 'line-refusal', 'error'],
-  ['RISKS', 'What only the user can decide', 'line-question', 'risk'],
-  ['LOG_RESULTS', 'What a build did', 'line-log', 'result'],
   ['ROLES', 'Why a driver ran', 'line-module', 'role'],
   ['CALLS', 'What was called', 'line-call', 'what'],
-  ['ENDINGS', 'How a call ended', 'line-call', 'ending'],
   ['INTERFACE_CHANGES', 'What happened to a PPI or protocol', 'line-interface', 'change'],
   ['VARIABLE_CHANGES', 'What happened to a variable', 'line-variable', 'change'],
-  ['HANDLER_KINDS', 'What starts an SMI handler', 'line-handler', 'how'],
   ['ACCESS_KINDS', 'How memory was accessed', 'line-access', 'how'],
   ['ACCESS_PLACES', 'Which memory was accessed', 'line-access', 'where'],
+  ['TYPES', 'The types of items known so far. The four lists behind it say what some of them are', 'type'],
+  ['FILES', 'The types that are files', 'kinds-of-items', 'file'],
+  ['SECTIONS', 'The types that are sections', 'kinds-of-items', 'section'],
+  ['VOLUMES', 'The types that are volumes', 'kinds-of-items', 'volume'],
+  ['MICROCODES', 'The types that are microcode updates', 'kinds-of-items', 'microcode'],
+  ['FIRST_TYPES', 'The only types whose fields a reader checks. This list never changes', 'first-type'],
+  ['FIRST_TYPES_WITH_SUBTYPE', 'Those that always have a subtype. This list never changes', 'first-type-with-subtype'],
 ];
-
-/** The fields that only some types of items have, with the name of the list of these types */
-const FIELDS_OF_TYPES = [
-  ['number', 'TYPES_WITH_NUMBER', 'The types whose header has a number'],
-  ['microcode', 'TYPES_WITH_MICROCODE', 'The types with a CPU ID'],
-] as const;
 
 const fail = (what: string): never => {
   throw new Error(`The schema has another form than this script knows: ${what}`);
@@ -101,33 +96,27 @@ export function namesSource(schemaText: string): string {
     .map((form: unknown) => find(form, 'properties', 'region', 'enum')).find((list) => list !== undefined);
   add('REGIONS', 'The regions that a change can name', names(region, 'the names of regions'));
 
-  const types = names(find(definitions, 'type', 'enum'), 'type');
-  add('TYPES', 'The types of items', types);
-
-  // What holds for some types only is in the conditions of the line. Each names the types that it is for
+  // The subtypes are in conditions of the line. Each names the types that it is for
   const conditions: unknown = find(definitions, 'line-item', 'allOf');
-  const ofTypes = (Array.isArray(conditions) ? conditions : fail('line-item.allOf')).flatMap((condition: unknown) => {
-    const some = find(condition, 'if', 'properties', 'type', 'enum');
-    return some === undefined ? [] : [{ condition, types: names(some, 'the types of a condition') }];
-  });
-  const requiring = (field: string): string[] => {
-    const found = ofTypes
-      .find(({ condition }) => names(find(condition, 'then', 'required') ?? [], field).includes(field));
-    return found?.types ?? fail(field);
-  };
-  for (const [field, name, text] of FIELDS_OF_TYPES) {
-    add(name, text, requiring(field));
+  const subtypes = new Map<string, readonly string[]>();
+  for (const condition of Array.isArray(conditions) ? conditions : fail('line-item.allOf')) {
+    const some = find(condition, 'then', 'properties', 'subtype', 'enum');
+    if (some !== undefined) {
+      for (const type of names(find(condition, 'if', 'properties', 'type', 'enum'), 'the types of a condition')) {
+        subtypes.set(type, names(some, `the subtypes of ${type}`));
+      }
+    }
   }
-  const without = ofTypes.find(({ condition }) => find(condition, 'else', 'properties', 'guid') === false);
-  add('TYPES_WITH_GUID', 'The types that can have a GUID', without?.types ?? fail('guid'));
-
-  parts.push('', '/** The types that always have a subtype, each with the names of its subtypes */',
+  parts.push('', '/** The types that have subtypes, each with the names of those known so far */',
     'export const SUBTYPES: readonly (readonly [type: (typeof TYPES)[number], subtypes: readonly string[]])[] = [');
-  for (const type of requiring('subtype')) {
-    const list = ofTypes.filter((one) => one.types.includes(type))
-      .map(({ condition }) => find(condition, 'then', 'properties', 'subtype', 'enum'))
-      .find((some) => some !== undefined);
-    parts.push(listed(`[${quoted(type)}, `, names(list, `the subtypes of ${type}`), '  ', '],'));
+  for (const type of names(find(definitions, 'type', 'enum'), 'type')) {
+    const list = subtypes.get(type);
+    if (list !== undefined) {
+      parts.push(listed(`[${quoted(type)}, `, list, '  ', '],'));
+    }
+  }
+  if (subtypes.size === 0) {
+    fail('the subtypes');
   }
   parts.push('];', '');
   return parts.join('\n');

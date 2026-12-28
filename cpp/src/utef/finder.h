@@ -41,8 +41,11 @@ public:
     // The item that a finding, an outcome or a run points to: the one that fits exactly, or the smallest one around
     // that place. Always finds one if the first range lies in the image
     ItemIndex locate(const Pointing& wanted) const noexcept;
-    // The items that a change means
+    // The items that a change means. They are only certain without is_unsure()
     Group select(const Selector& selector) const noexcept;
+    // Whether the type of an item isn't known, and it could be a file, a section, a volume or a microcode. Then a
+    // selector could mean other items than those that are found
+    bool is_unsure() const noexcept { return is_unsure_; }
 
 private:
     struct Entry {
@@ -72,6 +75,7 @@ private:
     std::vector<Empty> empty_;          // Items without a byte, sorted
     std::vector<Entry> entries_;        // Sorted. Those with the same selector are a group
     std::vector<ItemIndex> members_;    // The item of each entry
+    bool is_unsure_ = false;
 };
 
 }  // namespace utef

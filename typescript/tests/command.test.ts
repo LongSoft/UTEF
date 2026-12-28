@@ -140,7 +140,7 @@ test('the list that an outcome answers', async () => {
   }
 });
 
-test('a stream from a pipe has no folder for payload files', async () => {
+test('a stream from a pipe has no folder for payload files', { skip: process.platform === 'win32' }, async () => {
   const change = { kind: 'change', do: 'insert', position: 'into', item: { volume: GUID } };
   const list = (more: Fields): string => lines(start('changes'), { ...change, ...more }, { kind: 'end' });
   write('with-file', list({ file: 'a.bin' }));

@@ -5,6 +5,7 @@ use crate::envelope::Start;
 use crate::fields::{Fields, Scope};
 use crate::json::Object;
 use crate::limits;
+use crate::schema::Need;
 use crate::tree::{Item, Tree, IMAGE};
 use crate::values::{self, Pointer, Range};
 use std::collections::HashMap;
@@ -114,22 +115,24 @@ impl<'a> Builder<'a> {
             tail: line.maybe("tail", values::positive)?.unwrap_or_default(),
             alignment: line.maybe("alignment", values::positive)?.unwrap_or_default(),
         };
-        let is_packed = line.maybe("packing", values::fixed)?.is_some();
+        let packing = line.maybe("packing", values::fixed)?;
+        let is_packed = packing.is_some();
         let inner = line.maybe("inner", values::range)?;
         let image_ranges = line.maybe("image_ranges", values::ranges)?;
         let continues = line.maybe("continues", values::pointer)?;
         let mut item = Item {
             parent: None,
             row: *rows.last().unwrap_or(&0),
-            item_type,
-            subtype: None,
-            number: None,
+            item_type: self.tree.keep(item_type),
+            subtype: line.maybe("subtype", values::fixed)?.map(|name| self.tree.keep(name)),
+            packing: packing.map(|name| self.tree.keep(name)),
+            number: line.maybe("number", values::header_type)?,
             guid: line.maybe("guid", values::guid)?,
-            microcode: None,
+            microcode: line.maybe("microcode", values::address)?,
             space: IMAGE,
             range: Range { at: 0, size: extent.size() },
         };
-        self.read_what_the_type_has(&mut line, &mut item)?;
+        self.check_what_the_type_needs(&line, item_type)?;
         if item.guid.is_some() {
             line.never("name", "beside a guid")?;
         }
@@ -192,30 +195,18 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    /// The fields that only some types have, and those have always
-    fn read_what_the_type_has(&self, line: &mut Fields<'a>, item: &mut Item) -> Result<(), String> {
-        let rules = self.scope.names.item_type(item.item_type);
-        let of_type = format!("for the type {}", rules.name);
-        if rules.subtypes.is_empty() {
-            line.never("subtype", &of_type)?;
-        } else {
-            let subtype = line.always("subtype", values::fixed)?;
-            item.subtype = Some(self.scope.names.subtype(item.item_type, subtype));
+    /// Checks which fields an item of one of the first types has. Any other type can have each or not, as readers that
+    /// have heard of it and readers that haven't are to say the same.
+    fn check_what_the_type_needs(&self, line: &Fields, item_type: &str) -> Result<(), String> {
+        let needs = self.scope.names.item_type(item_type).and_then(|one| one.needs);
+        for (field, need) in needs.iter().flatten() {
+            match need {
+                Need::Always if !line.has(field) => return Err(format!("{field} is missing for the type {item_type}")),
+                Need::Never => line.never(field, &format!("for the type {item_type}"))?,
+                _ => (),
+            }
         }
-        if rules.has_number {
-            item.number = Some(line.always("number", values::header_type)?);
-        } else {
-            line.never("number", &of_type)?;
-        }
-        if rules.has_microcode {
-            item.microcode = Some(line.always("microcode", values::address)?);
-        } else {
-            line.never("microcode", &of_type)?;
-        }
-        match rules.may_have_guid {
-            true => Ok(()),
-            false => line.never("guid", &of_type),
-        }
+        Ok(())
     }
 
     /// The item that a path leads into, or none for the root. The row has to be the next one there.

@@ -7,7 +7,7 @@ export type { JsonObject, JsonValue } from './json.ts';
 export type { End, Start } from './lines.ts';
 export { readListFacts } from './list.ts';
 export type { Bytes, ListFacts } from './list.ts';
-export type { FileFacts, ItemType, Pointer, Range } from './objects.ts';
+export type { FileFacts, Pointer, Range } from './objects.ts';
 export { readStreams } from './reader.ts';
 export type { Behind, Options, Result } from './reader.ts';
 export type { Search } from './search.ts';

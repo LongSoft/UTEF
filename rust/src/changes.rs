@@ -7,6 +7,7 @@ use crate::fields::{Fields, Scope};
 use crate::file_name;
 use crate::json::{Object, Value};
 use crate::limits;
+use crate::schema::Kind;
 use crate::targets::Targets;
 use crate::values;
 use std::borrow::Cow;
@@ -45,7 +46,7 @@ impl<'a> Changes<'a> {
             "patch" => {
                 match &item.target {
                     Target::Section(..) => (),
-                    Target::Place(pointer) if pointer.item_type == self.scope.names.section => (),
+                    Target::Place(pointer) if self.scope.names.is_kind(&pointer.item_type, Kind::Section) => (),
                     _ => return Err("a patch is only for sections".to_string()),
                 }
                 self.read_patches(&mut line)?;

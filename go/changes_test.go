@@ -70,6 +70,8 @@ func TestFieldsOfChanges(t *testing.T) {
 		{changeOf("keep", `{"region":"bios","which":{"number":1,"of":2}}`, ""), "which"},
 		{changeOf("keep", `{"place":[{"at":0,"size":9}],"type":"file","which":"all"}`, ""), "unknown"},
 		{changeOf("keep", `{"place":[{"at":0,"size":9}]}`, ""), "type is missing"},
+		{changeOf("keep", `{"place":[{"at":0,"size":9}],"type":"kind-of-file"}`, ""), "type"},
+		{changeOf("keep", `{"region":"kind-of-bios"}`, ""), "region"},
 		{changeOf("keep", `{"place":[{"at":0,"size":9,"end":9}],"type":"file"}`, ""), "unknown"},
 		{changeOf("keep", `{"place":[{"at":992,"size":9}],"type":"file"}`, ""), "beyond the image"},
 
@@ -253,6 +255,149 @@ func TestItemsOfChanges(t *testing.T) {
 		}
 		if got := strings.Join(paths, " "); got != strings.TrimPrefix(one.paths, "nothing") {
 			t.Errorf("%s is %s and not %s", one.item, got, one.paths)
+		}
+	}
+}
+
+// foundBy returns the paths that a list with this one change finds, or why it is refused.
+func foundBy(t *testing.T, tree *Tree, change string) (paths string, refused error) {
+	t.Helper()
+	o := Options{Image: &image0, Tree: tree}
+	result, err := NewReader(strings.NewReader(changesOf(change)), o).Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Refused != nil {
+		return "", result.Refused
+	}
+	var all []string
+	for _, i := range result.Found[0].Items {
+		all = append(all, tree.Items[i].Path)
+	}
+	return strings.Join(all, " "), nil
+}
+
+// An item of an unknown type that could be what a change names, or that could hide it, makes each change unclear that
+// names no place.
+func TestUnclearItems(t *testing.T) {
+	const patch = `,"patches":[{"offset":0,"write":"00"}]`
+	own := func(kind, path string, size int, more string) string {
+		return itemOf(kind, path, 300, 0, size, more, 300, size)
+	}
+	thing := func(more string) string { return own("kind-of-thing", "0.4", 100, more) }
+	file := func(path string, size int) string {
+		return own("file", path, size, `,"subtype":"raw","number":2,"guid":"`+guidC+`"`)
+	}
+	section := func(path string, size int) string { return own("section", path, size, `,"subtype":"raw","number":16`) }
+	padding := func(path string, size int) string { return own("padding", path, size, `,"subtype":"data"`) }
+	for _, one := range []struct {
+		name    string
+		isClear bool
+		items   []string
+	}{
+		{"nothing of it", true, []string{thing("")}},
+		{"other fields", true, []string{
+			thing(`,"subtype":"raw","name":"a","text":"b","address":"0x1","packing":"xz"`)}},
+		{"number", false, []string{thing(`,"number":16`)}},
+		{"number 0", false, []string{thing(`,"number":0`)}},
+		{"guid", false, []string{thing(`,"guid":"` + guidC + `"`)}},
+		{"microcode", false, []string{thing(`,"microcode":"0x2"`)}},
+		{"section in it", false, []string{thing(""), section("0.4.0", 50)}},
+		{"section deep in it", false, []string{thing(""), padding("0.4.0", 50), section("0.4.0.0", 40)}},
+		{"section in a section in it", false, []string{thing(""), section("0.4.0", 50), section("0.4.0.0", 40)}},
+		{"section in its unpacked data", false, []string{thing(`,"packing":"xz","inner":{"at":1000,"size":9}`),
+			itemOf("section", "0.4.0", 1000, 0, 9, `,"subtype":"raw","number":16`, 300, 100, 0, 9)}},
+		{"section in it, and both in a file", false, []string{file("0.4", 100), own("kind-of-thing", "0.4.0", 90, ""),
+			section("0.4.0.0", 80)}},
+		{"file in it", true, []string{thing(""), file("0.4.0", 90)}},
+		{"file with a section in it", true, []string{thing(""), file("0.4.0", 90), section("0.4.0.0", 80)}},
+		{"file deep in it", true, []string{thing(""), own("kind-of-other", "0.4.0", 90, ""), file("0.4.0.0", 80),
+			padding("0.4.0.0.0", 70), section("0.4.0.0.0.0", 60)}},
+		{"file with a section in it, and another section", false, []string{thing(""), file("0.4.0", 40),
+			section("0.4.0.0", 30), itemOf("section", "0.4.1", 340, 0, 9, `,"subtype":"raw","number":16`, 340, 9)}},
+		{"in a section", true, []string{section("0.4", 100), own("kind-of-thing", "0.4.0", 90, "")}},
+		{"a known type with a section in it", true, []string{padding("0.4", 100), section("0.4.0", 90)}},
+	} {
+		tree := readTree(t, treeOf(append([]string{
+			itemOf("file", "0.0", 0, 0, 100, `,"subtype":"raw","number":1,"guid":"`+guidA+`"`, 0, 100),
+			itemOf("section", "0.0.0", 0, 0, 50, `,"subtype":"raw","number":16`, 0, 50),
+			itemOf("volume", "0.1", 200, 0, 10, `,"subtype":"ffs2","guid":"`+guidB+`"`, 200, 10),
+			itemOf("region", "0.2", 210, 0, 10, `,"subtype":"bios"`, 210, 10),
+			itemOf("intel-microcode", "0.3", 220, 0, 10, `,"microcode":"0x1"`, 220, 10),
+		}, one.items...)...))
+		for _, change := range []struct{ line, path string }{
+			{changeOf("keep", `{"guid":"`+guidA+`"}`, ""), "0.0"},
+			{changeOf("keep", `{"guid":"`+guidA+`","number":16}`, ""), "0.0.0"},
+			{changeOf("keep", `{"volume":"`+guidB+`"}`, ""), "0.1"},
+			{changeOf("keep", `{"region":"bios","which":"1/1"}`, ""), "0.2"},
+			{changeOf("keep", `{"microcode":"0x1","which":"all"}`, ""), "0.3"},
+			{changeOf("patch", `{"guid":"`+guidA+`","number":16}`, patch), "0.0.0"},
+			{changeOf("patch", `{"guid":"`+guidB+`","number":16}`, patch), ""}, // It can fit nothing, if that is sure
+		} {
+			path, refused := foundBy(t, tree, change.line)
+			if one.isClear && (refused != nil || path != change.path) {
+				t.Errorf("%s: %s is %q: %v", one.name, change.line, path, refused)
+			} else if !one.isClear && (refused == nil || !strings.Contains(refused.Error(), "doesn't know")) {
+				t.Errorf("%s: %s is %q: %v", one.name, change.line, path, refused)
+			}
+		}
+		for _, line := range []string{changeOf("keep", pointer("section", 0, 50), ""),
+			changeOf("patch", pointer("section", 0, 50), patch)} {
+			if path, refused := foundBy(t, tree, line); path != "0.0.0" {
+				t.Errorf("%s: %s is %q: %v", one.name, line, path, refused)
+			}
+		}
+		if path, refused := foundBy(t, tree, changeOf("keep", pointer("kind-of-thing", 300, 100), "")); refused == nil {
+			t.Errorf("%s: an unknown type in changes is %q", one.name, path)
+		}
+	}
+}
+
+// A type that a later schema has is found as what the schema says, and only by the fields that the item has.
+func TestKindsOfItems(t *testing.T) {
+	learn(t, itemType{name: "kind-of-file", isFile: true})
+	learn(t, itemType{name: "kind-of-section", isSection: true})
+	learn(t, itemType{name: "kind-of-volume", isVolume: true})
+	learn(t, itemType{name: "kind-of-microcode", isMicrocode: true})
+	learn(t, itemType{name: "kind-of-thing"})
+	own := func(kind, path string, at, size int, more string) string {
+		return itemOf(kind, path, at, 0, size, more, at, size)
+	}
+	guid := func(guid string) string { return `,"guid":"` + guid + `"` }
+	tree := readTree(t, treeOf(
+		own("kind-of-file", "0.0", 0, 100, guid(guidA)),
+		own("section", "0.0.0", 0, 50, `,"subtype":"raw","number":16`),
+		own("kind-of-section", "0.0.1", 50, 10, `,"number":17`),
+		own("kind-of-section", "0.0.2", 60, 10, ""),
+		own("kind-of-section", "0.0.3", 70, 10, `,"number":24`+guid(guidC)),
+		own("kind-of-volume", "0.1", 100, 10, guid(guidA)),
+		own("kind-of-volume", "0.2", 110, 10, ""),
+		own("kind-of-microcode", "0.3", 120, 10, `,"microcode":"0xa210"`),
+		own("kind-of-microcode", "0.4", 130, 10, ""),
+		own("kind-of-thing", "0.5", 140, 60, `,"number":16,"microcode":"0xa210"`+guid(guidA)),
+		own("kind-of-file", "0.5.0", 140, 50, guid(guidB)),
+		own("kind-of-thing", "0.5.0.0", 140, 40, ""),
+		own("section", "0.5.0.0.0", 140, 30, `,"subtype":"raw","number":16`),
+	))
+	patch := `,"patches":[{"offset":0,"write":"00"}]`
+	for _, one := range []struct{ line, paths, words string }{
+		{changeOf("keep", `{"guid":"`+guidA+`"}`, ""), "0.0", ""},
+		{changeOf("keep", `{"guid":"`+guidA+`","number":16}`, ""), "0.0.0", ""},
+		{changeOf("keep", `{"guid":"`+guidA+`","number":17}`, ""), "0.0.1", ""},
+		{changeOf("keep", `{"guid":"`+guidA+`","number":0}`, ""), "", "0 items fit"},
+		{changeOf("keep", `{"guid":"`+guidC+`","number":24}`, ""), "0.0.3", ""},
+		{changeOf("keep", `{"guid":"`+guidB+`","number":16}`, ""), "0.5.0.0.0", ""},
+		{changeOf("keep", `{"volume":"`+guidA+`"}`, ""), "0.1", ""},
+		{changeOf("keep", `{"microcode":"0xa210"}`, ""), "0.3", ""},
+		{changeOf("keep", `{"microcode":"0xa20f10"}`, ""), "", "0 items fit"},
+		{changeOf("keep", pointer("kind-of-thing", 140, 60), ""), "0.5", ""},
+		{changeOf("patch", pointer("kind-of-section", 50, 10), patch), "0.0.1", ""},
+		{changeOf("patch", pointer("kind-of-file", 0, 100), patch), "", "only a section"},
+	} {
+		paths, refused := foundBy(t, tree, one.line)
+		if paths != one.paths || (refused == nil) != (one.words == "") ||
+			refused != nil && !strings.Contains(refused.Error(), one.words) {
+			t.Errorf("%s is %q: %v", one.line, paths, refused)
 		}
 	}
 }

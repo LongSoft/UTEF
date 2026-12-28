@@ -11,14 +11,25 @@ typedef struct utef_names {
     size_t count;
 } utef_names;
 
-#define HAS_NUMBER 1
-#define HAS_GUID 2
-#define HAS_MICROCODE 4
+/* Which fields the items of a type have. There are rules only for the types that version 1 was
+   published with, and they never change */
+#define HAS_RULES 1
+#define HAS_NUMBER 2
+#define HAS_GUID 4
+#define HAS_MICROCODE 8
+#define HAS_SUBTYPE 16
 
-/* What the items of a type have. One without subtypes has a count of 0 */
+/* What a change finds the items of a type as. Later types can be one of these too */
+#define IS_FILE 1
+#define IS_SECTION 2
+#define IS_VOLUME 4
+#define IS_MICROCODE 8
+
+/* A type without known subtypes has a count of 0 */
 typedef struct utef_type {
     utef_names subtypes;
-    unsigned has;
+    unsigned rules;
+    unsigned is;
 } utef_type;
 
 #define UTEF_NO_NAME UINT32_MAX
@@ -26,7 +37,8 @@ typedef struct utef_type {
 /* The number of this name, or UTEF_NO_NAME */
 uint32_t utef_names_find(const utef_names *U_NONNULL names, utef_text name);
 
-/* The type with this number, which has to be one of utef_types */
+/* The type with this number. One that is not in utef_types has no rules and no subtypes, and is
+   nothing that a change finds */
 const utef_type *U_NONNULL utef_type_with(uint32_t number);
 
 extern const utef_names utef_kinds;
@@ -164,20 +176,6 @@ enum {
     ERROR_NO_SUCH_ITEM, ERROR_NOT_PACKABLE, ERROR_NOT_PLACEABLE, ERROR_OTHER_BOOT_BLOCK, ERROR_OTHER_SIZE,
     ERROR_OTHER_UNPACKED_SIZE, ERROR_OVERLAPPING, ERROR_OVERWRITES_ITSELF, ERROR_PLACES_CHANGE, ERROR_SIZE_TOO_LARGE,
     ERROR_UNUSABLE_STREAM
-};
-
-extern const utef_names utef_risks;
-enum {
-    RISK_BROKEN_HASH, RISK_LARGER_WINDOW, RISK_MOVED_TARGET, RISK_OWN_FILE, RISK_RECOVERY, RISK_START_ORDER,
-    RISK_UNVERIFIED_HASH, RISK_VOLUME_VERSION, RISK_WRONG_CHECKSUM
-};
-
-extern const utef_names utef_results;
-enum {
-    RESULT_CHANGED, RESULT_COPIED, RESULT_FAILED, RESULT_GROWN, RESULT_INSERTED, RESULT_KEPT, RESULT_LINKED,
-    RESULT_MOVED, RESULT_NEW_VERSION, RESULT_NOT_LINKED, RESULT_NOT_PACKED, RESULT_OTHER_HEADER, RESULT_PACKED,
-    RESULT_PASSED, RESULT_REMOVED, RESULT_RENEWED, RESULT_REORDERED, RESULT_REPLACED, RESULT_RIGHT_NOW, RESULT_SHRUNK,
-    RESULT_STAYS, RESULT_TRIED, RESULT_UNALIGNED, RESULT_UNCHANGED, RESULT_WIDENED
 };
 
 extern const utef_names utef_roles;

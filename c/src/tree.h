@@ -6,7 +6,12 @@
 #ifndef UTEF_TREE_H
 #define UTEF_TREE_H
 
-#include "memory.h"
+#include "names.h"
+#include "unknown.h"
+
+/* A name that is known has its number in its list, and another one that among the unknown names of the tree, with this
+   bit. So two items have the same type if the numbers of their types are equal */
+#define IS_UNKNOWN UINT32_C(0x80000000)
 
 typedef struct utef_node {
     uint64_t at;
@@ -27,14 +32,17 @@ typedef struct utef_node {
     uint32_t slot_room;
     uint32_t child_count;
     uint32_t type;
-    uint32_t subtype; /* UTEF_NO_NAME if there is none or it is not known */
+    uint32_t subtype; /* UTEF_NO_NAME if there is none */
     uint32_t packing; /* The same */
     uint8_t number;
+    uint8_t has_number;
     uint8_t has_guid;
+    uint8_t has_microcode;
     uint8_t has_inner;
     uint8_t has_packing;
     uint8_t is_rest; /* It has the field continues */
     uint8_t has_rest;
+    uint8_t is_in_unknown; /* An item of an unknown type is above it, without a file between the two */
     uint8_t guid[UTEF_GUID_SIZE];
 } utef_node;
 
@@ -72,6 +80,7 @@ struct utef_tree {
     uint32_t count;
     uint32_t slot_count;
     uint32_t rest_count;
+    utef_unknown unknown; /* The names of types, subtypes and ways of packing that are not known here */
     /* What utef_tree_index makes: entries in no order, order with their numbers sorted by key and by path, and
        selected with the items in that order */
     utef_entry *U_COUNTED_BY(entry_room) U_NULLABLE entries;
@@ -81,6 +90,7 @@ struct utef_tree {
     uint32_t *U_COUNTED_BY(selected_room) U_NULLABLE selected;
     size_t selected_room;
     uint32_t entry_count;
+    int is_unclear; /* An unknown type could be a file, a section, a volume or microcode, so no key is safe */
 };
 
 /* Some items next to each other in the array selected */
@@ -104,8 +114,16 @@ utef_tree *U_NULLABLE utef_tree_new(const utef_allocator *U_NONNULL allocator, c
 /* Puts an item behind the last child of its parent. Everything about it has to be checked before */
 utef_result utef_tree_add(utef_tree *U_NONNULL tree, const utef_node *U_NONNULL node);
 utef_result utef_tree_add_rest(utef_tree *U_NONNULL tree, const utef_rest *U_NONNULL rest);
+/* The number that a name has in the items of this tree, or UTEF_NO_NAME if it is in neither the list nor the tree */
+uint32_t utef_tree_name(const utef_tree *U_NONNULL tree, const utef_names *U_NONNULL known, utef_text name);
+/* The same, but keeps a name that is in neither */
+utef_result utef_tree_keep_name(utef_tree *U_NONNULL tree, const utef_names *U_NONNULL known, utef_text name,
+                                uint32_t *U_NONNULL number);
 
 /* search.c */
+
+/* Does what utef_tree_find does, but goes by the number of a type and not by that in the pointer */
+uint32_t utef_tree_find_type(const utef_tree *U_NONNULL tree, const utef_pointer *U_NONNULL pointer, uint32_t type);
 
 /* Goes over the items of a space that contain a range, down from the top, each before those in it and the first of two
    siblings before the second. An item next to a range without bytes contains it, so there can be two ways down */

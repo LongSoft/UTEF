@@ -127,19 +127,6 @@ static const char *const errors[] = {
 };
 const utef_names utef_errors = {errors, sizeof errors / sizeof *errors};
 
-static const char *const risks[] = {
-    "broken-hash", "larger-window", "moved-target", "own-file", "recovery", "start-order", "unverified-hash",
-    "volume-version", "wrong-checksum"
-};
-const utef_names utef_risks = {risks, sizeof risks / sizeof *risks};
-
-static const char *const results[] = {
-    "changed", "copied", "failed", "grown", "inserted", "kept", "linked", "moved", "new-version", "not-linked",
-    "not-packed", "other-header", "packed", "passed", "removed", "renewed", "reordered", "replaced", "right-now",
-    "shrunk", "stays", "tried", "unaligned", "unchanged", "widened"
-};
-const utef_names utef_results = {results, sizeof results / sizeof *results};
-
 static const char *const roles[] = {
     "main", "needed"
 };
@@ -327,205 +314,207 @@ static const char *const none[] = {""};
 #define OF(list) {list, sizeof list / sizeof *list}
 
 static const utef_type all_types[] = {
-    {{none, 0}, 0}, /* absolute-agent */
-    {OF(subtypes_acpi_table), 0}, /* acpi-table */
-    {{none, 0}, HAS_MICROCODE}, /* amd-microcode */
-    {OF(subtypes_ami_boot_guard_settings), 0}, /* ami-boot-guard-settings */
-    {{none, 0}, 0}, /* ami-dmi-entry */
-    {OF(subtypes_ami_dmi_store), 0}, /* ami-dmi-store */
-    {{none, 0}, 0}, /* ami-firmware-id */
-    {{none, 0}, 0}, /* ami-hashed-rom-layout */
-    {OF(subtypes_ami_hashed_rom_layout_entry), 0}, /* ami-hashed-rom-layout-entry */
-    {{none, 0}, 0}, /* ami-microcode-table */
-    {{none, 0}, 0}, /* ami-rom-layout */
-    {OF(subtypes_ami_hashed_rom_layout_entry), 0}, /* ami-rom-layout-entry */
-    {{none, 0}, 0}, /* ami-sign-on */
-    {{none, 0}, 0}, /* apcb-block */
-    {{none, 0}, 0}, /* apcb-entry */
-    {{none, 0}, 0}, /* apcb-group */
-    {{none, 0}, 0}, /* aptio-capsule-header */
-    {{none, 0}, 0}, /* asus-backup-store */
-    {{none, 0}, 0}, /* bios-guard-script */
-    {{none, 0}, 0}, /* bios-id */
-    {OF(subtypes_bios_info_entry), 0}, /* bios-info-entry */
-    {{none, 0}, 0}, /* bios-info-table */
-    {{none, 0}, 0}, /* boot-guard-boot-policy */
-    {{none, 0}, 0}, /* boot-guard-key-manifest */
-    {{none, 0}, 0}, /* boot-policy-element */
-    {{none, 0}, 0}, /* bpdt-entry */
-    {{none, 0}, 0}, /* bpdt-partition */
-    {{none, 0}, 0}, /* bpdt-store */
-    {OF(subtypes_capsule), 0}, /* capsule */
-    {OF(subtypes_cbfs_file), 0}, /* cbfs-file */
-    {{none, 0}, 0}, /* cbfs-file-system */
-    {OF(subtypes_cbfs_payload_segment), 0}, /* cbfs-payload-segment */
-    {{none, 0}, 0}, /* certificate */
-    {OF(subtypes_chipset_firmware), 0}, /* chipset-firmware */
-    {{none, 0}, 0}, /* cmdb-store */
-    {OF(subtypes_controller_bios_version), 0}, /* controller-bios-version */
-    {OF(subtypes_controller_bios_version), 0}, /* controller-directory */
-    {OF(subtypes_controller_bios_version), 0}, /* controller-directory-entry */
-    {OF(subtypes_chipset_firmware), 0}, /* controller-firmware */
-    {OF(subtypes_controller_bios_version), 0}, /* controller-manifest */
-    {OF(subtypes_controller_bios_version), 0}, /* controller-range-list */
-    {{none, 0}, 0}, /* coreboot-archive */
-    {{none, 0}, 0}, /* coreboot-archive-file */
-    {{none, 0}, 0}, /* coreboot-flash-map */
-    {{none, 0}, 0}, /* coreboot-flash-map-area */
-    {{none, 0}, 0}, /* cpd-entry */
-    {{none, 0}, 0}, /* cpd-extension */
-    {{none, 0}, 0}, /* cpd-extension-entry */
-    {OF(subtypes_cpd_partition), 0}, /* cpd-partition */
-    {{none, 0}, 0}, /* cpd-store */
-    {{none, 0}, 0}, /* cpd-version */
-    {{none, 0}, 0}, /* cse-file */
-    {{none, 0}, 0}, /* cse-file-system */
-    {{none, 0}, 0}, /* default-settings */
-    {{none, 0}, 0}, /* dell-component */
-    {OF(subtypes_dell_dvar_entry), 0}, /* dell-dvar-entry */
-    {{none, 0}, 0}, /* dell-dvar-store */
-    {{none, 0}, 0}, /* dell-ecc-table */
-    {{none, 0}, 0}, /* dell-hash-table */
-    {{none, 0}, 0}, /* dell-hash-table-entry */
-    {{none, 0}, 0}, /* dell-record-table */
-    {{none, 0}, 0}, /* dell-sist-block */
-    {{none, 0}, 0}, /* dell-volume-hash-table */
-    {{none, 0}, 0}, /* dell-volume-hash-table-entry */
-    {{none, 0}, 0}, /* dell-wlan-firmware */
-    {OF(subtypes_directory_region), 0}, /* directory-region */
-    {OF(subtypes_directory_table), 0}, /* directory-table */
-    {OF(subtypes_directory_table_entry), 0}, /* directory-table-entry */
-    {{none, 0}, 0}, /* dstr-page */
-    {{none, 0}, 0}, /* elf-headers */
-    {{none, 0}, 0}, /* elf-segment */
-    {OF(subtypes_chipset_firmware), 0}, /* embedded-controller-firmware */
-    {OF(subtypes_evsa_entry), 0}, /* evsa-entry */
-    {{none, 0}, 0}, /* evsa-store */
-    {OF(subtypes_executable_image), 0}, /* executable-image */
-    {{none, 0}, 0}, /* fasr-manifest */
-    {{none, 0}, 0}, /* fdc-store */
-    {OF(subtypes_file), HAS_NUMBER | HAS_GUID}, /* file */
-    {OF(subtypes_flash_descriptor), 0}, /* flash-descriptor */
-    {{none, 0}, 0}, /* fmp-payload */
-    {OF(subtypes_fpt_entry), 0}, /* fpt-entry */
-    {OF(subtypes_fpt_partition), 0}, /* fpt-partition */
-    {OF(subtypes_ami_boot_guard_settings), 0}, /* fpt-store */
-    {{none, 0}, 0}, /* free-space */
-    {OF(subtypes_fsp_info_header), 0}, /* fsp-info-header */
-    {{none, 0}, 0}, /* fsp-manifest */
-    {OF(subtypes_fsp_settings), 0}, /* fsp-settings */
-    {{none, 0}, 0}, /* ftw-store */
-    {{none, 0}, 0}, /* fujitsu-flash-map */
-    {{none, 0}, 0}, /* fujitsu-flash-map-entry */
-    {{none, 0}, 0}, /* fujitsu-packed-data */
-    {{none, 0}, 0}, /* gpnv-block */
-    {{none, 0}, 0}, /* gpnv-store */
-    {OF(subtypes_hp_boot_block), 0}, /* hp-boot-block */
-    {{none, 0}, 0}, /* hp-boot-copy-mark */
-    {{none, 0}, 0}, /* hp-copy-table */
-    {{none, 0}, 0}, /* hp-flash-log */
-    {{none, 0}, 0}, /* hp-hash-table */
-    {{none, 0}, 0}, /* hp-hash-table-entry */
-    {{none, 0}, 0}, /* hp-hash-table-signature */
-    {{none, 0}, 0}, /* hp-range-table */
-    {{none, 0}, 0}, /* hp-range-table-entry */
-    {{none, 0}, 0}, /* hp-rom-layout */
-    {{none, 0}, 0}, /* hp-rom-layout-entry */
-    {{none, 0}, 0}, /* hp-signature-page */
-    {{none, 0}, 0}, /* hp-version-block */
-    {{none, 0}, 0}, /* hp-volume-block */
-    {{none, 0}, 0}, /* hp-volume-signature */
-    {OF(subtypes_ami_boot_guard_settings), 0}, /* ifwi-header */
-    {OF(subtypes_ifwi_partition), 0}, /* ifwi-partition */
-    {OF(subtypes_image), 0}, /* image */
-    {{none, 0}, 0}, /* image-descriptor */
-    {{none, 0}, 0}, /* imd-directory */
-    {{none, 0}, 0}, /* imd-record */
-    {{none, 0}, 0}, /* insyde-dmi-entry */
-    {{none, 0}, 0}, /* insyde-dmi-store */
-    {{none, 0}, 0}, /* insyde-flash-device-map-entry */
-    {{none, 0}, 0}, /* insyde-flash-device-map-store */
-    {{none, 0}, 0}, /* insyde-software-list */
-    {{none, 0}, 0}, /* insyde-stored-file */
-    {{none, 0}, 0}, /* insyde-version-table */
-    {OF(subtypes_intel_acm), 0}, /* intel-acm */
-    {{none, 0}, 0}, /* intel-fit */
-    {{none, 0}, 0}, /* intel-fit-entry */
-    {{none, 0}, HAS_MICROCODE}, /* intel-microcode */
-    {OF(subtypes_chipset_firmware), 0}, /* keyboard-controller-firmware */
-    {{none, 0}, 0}, /* lenovo-area */
-    {{none, 0}, 0}, /* lenovo-area-table */
-    {{none, 0}, 0}, /* lenovo-area-table-entry */
-    {{none, 0}, 0}, /* lenovo-flash-map */
-    {{none, 0}, 0}, /* lenovo-flash-map-entry */
-    {{none, 0}, 0}, /* lenovo-tcpa-block */
-    {{none, 0}, 0}, /* lenovo-tcpa-record */
-    {{none, 0}, 0}, /* lenovo-tpm-firmware */
-    {{none, 0}, 0}, /* lenovo-vpd */
-    {{none, 0}, 0}, /* lenv-entry */
-    {{none, 0}, 0}, /* lenv-store */
-    {OF(subtypes_me_manifest_entry), 0}, /* me-manifest-entry */
-    {OF(subtypes_me_module), 0}, /* me-module */
-    {OF(subtypes_fpt_partition), 0}, /* me-partition */
-    {{none, 0}, 0}, /* nsdb-entry */
-    {{none, 0}, 0}, /* nsdb-store */
-    {OF(subtypes_nvar_entry), 0}, /* nvar-entry */
-    {{none, 0}, 0}, /* nvar-guid-store */
-    {{none, 0}, 0}, /* option-rom */
-    {OF(subtypes_padding), 0}, /* padding */
-    {{none, 0}, 0}, /* pcd-database */
-    {OF(subtypes_pfr_block), 0}, /* pfr-block */
-    {OF(subtypes_pfr_block_entry), 0}, /* pfr-block-entry */
-    {{none, 0}, 0}, /* phoenix-block-directory */
-    {{none, 0}, 0}, /* phoenix-cmos-map */
-    {{none, 0}, 0}, /* phoenix-cmos-variable */
-    {{none, 0}, 0}, /* phoenix-flash-directory */
-    {{none, 0}, 0}, /* phoenix-flash-directory-entry */
-    {OF(subtypes_ami_hashed_rom_layout_entry), 0}, /* phoenix-flash-map-entry */
-    {{none, 0}, 0}, /* phoenix-flash-map-store */
-    {{none, 0}, 0}, /* phoenix-variable-entry */
-    {{none, 0}, 0}, /* phoenix-variable-store */
-    {OF(subtypes_picture), 0}, /* picture */
-    {{none, 0}, 0}, /* picture-list */
-    {{none, 0}, 0}, /* platform-boot-policy */
-    {OF(subtypes_chipset_firmware), 0}, /* power-unit-firmware */
-    {OF(subtypes_ppam_manifest), 0}, /* ppam-manifest */
-    {{none, 0}, 0}, /* ppam-module */
-    {OF(subtypes_psp_file), 0}, /* psp-file */
-    {{none, 0}, 0}, /* public-key */
-    {{none, 0}, 0}, /* qualcomm-hash-segment */
-    {{none, 0}, 0}, /* qualcomm-image */
-    {OF(subtypes_region), 0}, /* region */
-    {OF(subtypes_section), HAS_NUMBER | HAS_GUID}, /* section */
-    {{none, 0}, 0}, /* secure-boot-keys */
-    {{none, 0}, 0}, /* signature-list */
-    {OF(subtypes_slic_data), 0}, /* slic-data */
-    {{none, 0}, 0}, /* smbios-structure */
-    {{none, 0}, 0}, /* smbios-table */
-    {{none, 0}, 0}, /* sony-picture */
-    {{none, 0}, 0}, /* sound */
-    {OF(subtypes_startup_ap_data_entry), 0}, /* startup-ap-data-entry */
-    {OF(subtypes_chipset_firmware), 0}, /* super-io-firmware */
-    {{none, 0}, 0}, /* surface-region-list */
-    {{none, 0}, 0}, /* surface-region-list-entry */
-    {OF(subtypes_sysf_entry), 0}, /* sysf-entry */
-    {{none, 0}, 0}, /* sysf-store */
-    {OF(subtypes_chipset_firmware), 0}, /* thunderbolt-firmware */
-    {OF(subtypes_chipset_firmware), 0}, /* usb-controller-firmware */
-    {OF(subtypes_chipset_firmware), 0}, /* usbc-controller-firmware */
-    {OF(subtypes_var2_entry), 0}, /* var2-entry */
-    {{none, 0}, 0}, /* var2-store */
-    {{none, 0}, 0}, /* vboot-block */
-    {{none, 0}, 0}, /* vboot-gbb */
-    {{none, 0}, 0}, /* video-bios-table */
-    {OF(subtypes_volume), HAS_GUID}, /* volume */
-    {{none, 0}, 0}, /* volume-template */
-    {OF(subtypes_vss_entry), 0}, /* vss-entry */
-    {{none, 0}, 0}, /* vss-store */
-    {{none, 0}, 0}, /* vss2-store */
+    {{none, 0}, HAS_RULES, 0}, /* absolute-agent */
+    {OF(subtypes_acpi_table), HAS_RULES | HAS_SUBTYPE, 0}, /* acpi-table */
+    {{none, 0}, HAS_RULES | HAS_MICROCODE, IS_MICROCODE}, /* amd-microcode */
+    {OF(subtypes_ami_boot_guard_settings), HAS_RULES | HAS_SUBTYPE, 0}, /* ami-boot-guard-settings */
+    {{none, 0}, HAS_RULES, 0}, /* ami-dmi-entry */
+    {OF(subtypes_ami_dmi_store), HAS_RULES | HAS_SUBTYPE, 0}, /* ami-dmi-store */
+    {{none, 0}, HAS_RULES, 0}, /* ami-firmware-id */
+    {{none, 0}, HAS_RULES, 0}, /* ami-hashed-rom-layout */
+    {OF(subtypes_ami_hashed_rom_layout_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* ami-hashed-rom-layout-entry */
+    {{none, 0}, HAS_RULES, 0}, /* ami-microcode-table */
+    {{none, 0}, HAS_RULES, 0}, /* ami-rom-layout */
+    {OF(subtypes_ami_hashed_rom_layout_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* ami-rom-layout-entry */
+    {{none, 0}, HAS_RULES, 0}, /* ami-sign-on */
+    {{none, 0}, HAS_RULES, 0}, /* apcb-block */
+    {{none, 0}, HAS_RULES, 0}, /* apcb-entry */
+    {{none, 0}, HAS_RULES, 0}, /* apcb-group */
+    {{none, 0}, HAS_RULES, 0}, /* aptio-capsule-header */
+    {{none, 0}, HAS_RULES, 0}, /* asus-backup-store */
+    {{none, 0}, HAS_RULES, 0}, /* bios-guard-script */
+    {{none, 0}, HAS_RULES, 0}, /* bios-id */
+    {OF(subtypes_bios_info_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* bios-info-entry */
+    {{none, 0}, HAS_RULES, 0}, /* bios-info-table */
+    {{none, 0}, HAS_RULES, 0}, /* boot-guard-boot-policy */
+    {{none, 0}, HAS_RULES, 0}, /* boot-guard-key-manifest */
+    {{none, 0}, HAS_RULES, 0}, /* boot-policy-element */
+    {{none, 0}, HAS_RULES, 0}, /* bpdt-entry */
+    {{none, 0}, HAS_RULES, 0}, /* bpdt-partition */
+    {{none, 0}, HAS_RULES, 0}, /* bpdt-store */
+    {OF(subtypes_capsule), HAS_RULES | HAS_SUBTYPE, 0}, /* capsule */
+    {OF(subtypes_cbfs_file), HAS_RULES | HAS_SUBTYPE, 0}, /* cbfs-file */
+    {{none, 0}, HAS_RULES, 0}, /* cbfs-file-system */
+    {OF(subtypes_cbfs_payload_segment), HAS_RULES | HAS_SUBTYPE, 0}, /* cbfs-payload-segment */
+    {{none, 0}, HAS_RULES, 0}, /* certificate */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* chipset-firmware */
+    {{none, 0}, HAS_RULES, 0}, /* cmdb-store */
+    {OF(subtypes_controller_bios_version), HAS_RULES | HAS_SUBTYPE, 0}, /* controller-bios-version */
+    {OF(subtypes_controller_bios_version), HAS_RULES | HAS_SUBTYPE, 0}, /* controller-directory */
+    {OF(subtypes_controller_bios_version), HAS_RULES | HAS_SUBTYPE, 0}, /* controller-directory-entry */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* controller-firmware */
+    {OF(subtypes_controller_bios_version), HAS_RULES | HAS_SUBTYPE, 0}, /* controller-manifest */
+    {OF(subtypes_controller_bios_version), HAS_RULES | HAS_SUBTYPE, 0}, /* controller-range-list */
+    {{none, 0}, HAS_RULES, 0}, /* coreboot-archive */
+    {{none, 0}, HAS_RULES, 0}, /* coreboot-archive-file */
+    {{none, 0}, HAS_RULES, 0}, /* coreboot-flash-map */
+    {{none, 0}, HAS_RULES, 0}, /* coreboot-flash-map-area */
+    {{none, 0}, HAS_RULES, 0}, /* cpd-entry */
+    {{none, 0}, HAS_RULES, 0}, /* cpd-extension */
+    {{none, 0}, HAS_RULES, 0}, /* cpd-extension-entry */
+    {OF(subtypes_cpd_partition), HAS_RULES | HAS_SUBTYPE, 0}, /* cpd-partition */
+    {{none, 0}, HAS_RULES, 0}, /* cpd-store */
+    {{none, 0}, HAS_RULES, 0}, /* cpd-version */
+    {{none, 0}, HAS_RULES, 0}, /* cse-file */
+    {{none, 0}, HAS_RULES, 0}, /* cse-file-system */
+    {{none, 0}, HAS_RULES, 0}, /* default-settings */
+    {{none, 0}, HAS_RULES, 0}, /* dell-component */
+    {OF(subtypes_dell_dvar_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* dell-dvar-entry */
+    {{none, 0}, HAS_RULES, 0}, /* dell-dvar-store */
+    {{none, 0}, HAS_RULES, 0}, /* dell-ecc-table */
+    {{none, 0}, HAS_RULES, 0}, /* dell-hash-table */
+    {{none, 0}, HAS_RULES, 0}, /* dell-hash-table-entry */
+    {{none, 0}, HAS_RULES, 0}, /* dell-record-table */
+    {{none, 0}, HAS_RULES, 0}, /* dell-sist-block */
+    {{none, 0}, HAS_RULES, 0}, /* dell-volume-hash-table */
+    {{none, 0}, HAS_RULES, 0}, /* dell-volume-hash-table-entry */
+    {{none, 0}, HAS_RULES, 0}, /* dell-wlan-firmware */
+    {OF(subtypes_directory_region), HAS_RULES | HAS_SUBTYPE, 0}, /* directory-region */
+    {OF(subtypes_directory_table), HAS_RULES | HAS_SUBTYPE, 0}, /* directory-table */
+    {OF(subtypes_directory_table_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* directory-table-entry */
+    {{none, 0}, HAS_RULES, 0}, /* dstr-page */
+    {{none, 0}, HAS_RULES, 0}, /* elf-headers */
+    {{none, 0}, HAS_RULES, 0}, /* elf-segment */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* embedded-controller-firmware */
+    {OF(subtypes_evsa_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* evsa-entry */
+    {{none, 0}, HAS_RULES, 0}, /* evsa-store */
+    {OF(subtypes_executable_image), HAS_RULES | HAS_SUBTYPE, 0}, /* executable-image */
+    {{none, 0}, HAS_RULES, 0}, /* fasr-manifest */
+    {{none, 0}, HAS_RULES, 0}, /* fdc-store */
+    {OF(subtypes_file), HAS_RULES | HAS_NUMBER | HAS_GUID | HAS_SUBTYPE, IS_FILE}, /* file */
+    {OF(subtypes_flash_descriptor), HAS_RULES | HAS_SUBTYPE, 0}, /* flash-descriptor */
+    {{none, 0}, HAS_RULES, 0}, /* fmp-payload */
+    {OF(subtypes_fpt_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* fpt-entry */
+    {OF(subtypes_fpt_partition), HAS_RULES | HAS_SUBTYPE, 0}, /* fpt-partition */
+    {OF(subtypes_ami_boot_guard_settings), HAS_RULES | HAS_SUBTYPE, 0}, /* fpt-store */
+    {{none, 0}, HAS_RULES, 0}, /* free-space */
+    {OF(subtypes_fsp_info_header), HAS_RULES | HAS_SUBTYPE, 0}, /* fsp-info-header */
+    {{none, 0}, HAS_RULES, 0}, /* fsp-manifest */
+    {OF(subtypes_fsp_settings), HAS_RULES | HAS_SUBTYPE, 0}, /* fsp-settings */
+    {{none, 0}, HAS_RULES, 0}, /* ftw-store */
+    {{none, 0}, HAS_RULES, 0}, /* fujitsu-flash-map */
+    {{none, 0}, HAS_RULES, 0}, /* fujitsu-flash-map-entry */
+    {{none, 0}, HAS_RULES, 0}, /* fujitsu-packed-data */
+    {{none, 0}, HAS_RULES, 0}, /* gpnv-block */
+    {{none, 0}, HAS_RULES, 0}, /* gpnv-store */
+    {OF(subtypes_hp_boot_block), HAS_RULES | HAS_SUBTYPE, 0}, /* hp-boot-block */
+    {{none, 0}, HAS_RULES, 0}, /* hp-boot-copy-mark */
+    {{none, 0}, HAS_RULES, 0}, /* hp-copy-table */
+    {{none, 0}, HAS_RULES, 0}, /* hp-flash-log */
+    {{none, 0}, HAS_RULES, 0}, /* hp-hash-table */
+    {{none, 0}, HAS_RULES, 0}, /* hp-hash-table-entry */
+    {{none, 0}, HAS_RULES, 0}, /* hp-hash-table-signature */
+    {{none, 0}, HAS_RULES, 0}, /* hp-range-table */
+    {{none, 0}, HAS_RULES, 0}, /* hp-range-table-entry */
+    {{none, 0}, HAS_RULES, 0}, /* hp-rom-layout */
+    {{none, 0}, HAS_RULES, 0}, /* hp-rom-layout-entry */
+    {{none, 0}, HAS_RULES, 0}, /* hp-signature-page */
+    {{none, 0}, HAS_RULES, 0}, /* hp-version-block */
+    {{none, 0}, HAS_RULES, 0}, /* hp-volume-block */
+    {{none, 0}, HAS_RULES, 0}, /* hp-volume-signature */
+    {OF(subtypes_ami_boot_guard_settings), HAS_RULES | HAS_SUBTYPE, 0}, /* ifwi-header */
+    {OF(subtypes_ifwi_partition), HAS_RULES | HAS_SUBTYPE, 0}, /* ifwi-partition */
+    {OF(subtypes_image), HAS_RULES | HAS_SUBTYPE, 0}, /* image */
+    {{none, 0}, HAS_RULES, 0}, /* image-descriptor */
+    {{none, 0}, HAS_RULES, 0}, /* imd-directory */
+    {{none, 0}, HAS_RULES, 0}, /* imd-record */
+    {{none, 0}, HAS_RULES, 0}, /* insyde-dmi-entry */
+    {{none, 0}, HAS_RULES, 0}, /* insyde-dmi-store */
+    {{none, 0}, HAS_RULES, 0}, /* insyde-flash-device-map-entry */
+    {{none, 0}, HAS_RULES, 0}, /* insyde-flash-device-map-store */
+    {{none, 0}, HAS_RULES, 0}, /* insyde-software-list */
+    {{none, 0}, HAS_RULES, 0}, /* insyde-stored-file */
+    {{none, 0}, HAS_RULES, 0}, /* insyde-version-table */
+    {OF(subtypes_intel_acm), HAS_RULES | HAS_SUBTYPE, 0}, /* intel-acm */
+    {{none, 0}, HAS_RULES, 0}, /* intel-fit */
+    {{none, 0}, HAS_RULES, 0}, /* intel-fit-entry */
+    {{none, 0}, HAS_RULES | HAS_MICROCODE, IS_MICROCODE}, /* intel-microcode */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* keyboard-controller-firmware */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-area */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-area-table */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-area-table-entry */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-flash-map */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-flash-map-entry */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-tcpa-block */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-tcpa-record */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-tpm-firmware */
+    {{none, 0}, HAS_RULES, 0}, /* lenovo-vpd */
+    {{none, 0}, HAS_RULES, 0}, /* lenv-entry */
+    {{none, 0}, HAS_RULES, 0}, /* lenv-store */
+    {OF(subtypes_me_manifest_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* me-manifest-entry */
+    {OF(subtypes_me_module), HAS_RULES | HAS_SUBTYPE, 0}, /* me-module */
+    {OF(subtypes_fpt_partition), HAS_RULES | HAS_SUBTYPE, 0}, /* me-partition */
+    {{none, 0}, HAS_RULES, 0}, /* nsdb-entry */
+    {{none, 0}, HAS_RULES, 0}, /* nsdb-store */
+    {OF(subtypes_nvar_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* nvar-entry */
+    {{none, 0}, HAS_RULES, 0}, /* nvar-guid-store */
+    {{none, 0}, HAS_RULES, 0}, /* option-rom */
+    {OF(subtypes_padding), HAS_RULES | HAS_SUBTYPE, 0}, /* padding */
+    {{none, 0}, HAS_RULES, 0}, /* pcd-database */
+    {OF(subtypes_pfr_block), HAS_RULES | HAS_SUBTYPE, 0}, /* pfr-block */
+    {OF(subtypes_pfr_block_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* pfr-block-entry */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-block-directory */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-cmos-map */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-cmos-variable */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-flash-directory */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-flash-directory-entry */
+    {OF(subtypes_ami_hashed_rom_layout_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* phoenix-flash-map-entry */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-flash-map-store */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-variable-entry */
+    {{none, 0}, HAS_RULES, 0}, /* phoenix-variable-store */
+    {OF(subtypes_picture), HAS_RULES | HAS_SUBTYPE, 0}, /* picture */
+    {{none, 0}, HAS_RULES, 0}, /* picture-list */
+    {{none, 0}, HAS_RULES, 0}, /* platform-boot-policy */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* power-unit-firmware */
+    {OF(subtypes_ppam_manifest), HAS_RULES | HAS_SUBTYPE, 0}, /* ppam-manifest */
+    {{none, 0}, HAS_RULES, 0}, /* ppam-module */
+    {OF(subtypes_psp_file), HAS_RULES | HAS_SUBTYPE, 0}, /* psp-file */
+    {{none, 0}, HAS_RULES, 0}, /* public-key */
+    {{none, 0}, HAS_RULES, 0}, /* qualcomm-hash-segment */
+    {{none, 0}, HAS_RULES, 0}, /* qualcomm-image */
+    {OF(subtypes_region), HAS_RULES | HAS_SUBTYPE, 0}, /* region */
+    {OF(subtypes_section), HAS_RULES | HAS_NUMBER | HAS_GUID | HAS_SUBTYPE, IS_SECTION}, /* section */
+    {{none, 0}, HAS_RULES, 0}, /* secure-boot-keys */
+    {{none, 0}, HAS_RULES, 0}, /* signature-list */
+    {OF(subtypes_slic_data), HAS_RULES | HAS_SUBTYPE, 0}, /* slic-data */
+    {{none, 0}, HAS_RULES, 0}, /* smbios-structure */
+    {{none, 0}, HAS_RULES, 0}, /* smbios-table */
+    {{none, 0}, HAS_RULES, 0}, /* sony-picture */
+    {{none, 0}, HAS_RULES, 0}, /* sound */
+    {OF(subtypes_startup_ap_data_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* startup-ap-data-entry */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* super-io-firmware */
+    {{none, 0}, HAS_RULES, 0}, /* surface-region-list */
+    {{none, 0}, HAS_RULES, 0}, /* surface-region-list-entry */
+    {OF(subtypes_sysf_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* sysf-entry */
+    {{none, 0}, HAS_RULES, 0}, /* sysf-store */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* thunderbolt-firmware */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* usb-controller-firmware */
+    {OF(subtypes_chipset_firmware), HAS_RULES | HAS_SUBTYPE, 0}, /* usbc-controller-firmware */
+    {OF(subtypes_var2_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* var2-entry */
+    {{none, 0}, HAS_RULES, 0}, /* var2-store */
+    {{none, 0}, HAS_RULES, 0}, /* vboot-block */
+    {{none, 0}, HAS_RULES, 0}, /* vboot-gbb */
+    {{none, 0}, HAS_RULES, 0}, /* video-bios-table */
+    {OF(subtypes_volume), HAS_RULES | HAS_GUID | HAS_SUBTYPE, IS_VOLUME}, /* volume */
+    {{none, 0}, HAS_RULES, 0}, /* volume-template */
+    {OF(subtypes_vss_entry), HAS_RULES | HAS_SUBTYPE, 0}, /* vss-entry */
+    {{none, 0}, HAS_RULES, 0}, /* vss-store */
+    {{none, 0}, HAS_RULES, 0}, /* vss2-store */
 };
+
+static const utef_type unknown_type = {{none, 0}, 0, 0};
 
 const utef_type *U_NONNULL utef_type_with(uint32_t number)
 {
-    return &all_types[number];
+    return number < utef_types.count ? &all_types[number] : &unknown_type;
 }

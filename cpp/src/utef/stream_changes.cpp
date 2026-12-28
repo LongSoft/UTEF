@@ -81,7 +81,8 @@ bool Stream::check_change(const json::Document& line) {
 
 bool Stream::check_patches(json::Value item) {
     const json::Value type = item.find(literal("type"));
-    if (type.exists() ? !(type.text() == literal("section")) : !item.find(literal("number")).exists()) {
+    if (type.exists() ? facts_of(type_of(type.text())).kind != ItemKind::Section
+                      : !item.find(literal("number")).exists()) {
         return fail("a `patch` is only for a section, by its place or by GUID and number");
     }
     const json::Value patches = fields_.value(Key::Patches);
@@ -111,6 +112,10 @@ bool Stream::check_fit(json::Value item, bool is_patch) {
         return true;
     }
 
+    if (held_.finder->is_unsure()) {
+        return fail("the tree has an item of a type that isn't known, which the change could mean too. Only a `place` "
+                    "is certain there");
+    }
     const Finder::Group group = held_.finder->select(selector_of(item));
     Which which;
     const json::Value given = item.find(literal("which"));

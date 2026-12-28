@@ -3,11 +3,14 @@
 import { LARGEST_FILE } from './forms.ts';
 import { checkFields, Item } from './item.ts';
 import { LARGEST_NUMBER } from './json.ts';
+import { hashIfLonger } from './known.ts';
 import type { ItemLine } from './lines.ts';
 import { isWithin } from './objects.ts';
 import type { FileFacts, Pointer, Range } from './objects.ts';
-import { reasonOf, refuse, Refusal } from './refusal.ts';
+import { reasonOf, refuse, Refusal, show } from './refusal.ts';
 import { Search } from './search.ts';
+
+const LONGEST_TYPE = 64; // In a key, so that long names aren't in the memory twice
 
 /** A sum of two sizes. No file or space is as large as a sum that would not be exact */
 function sum(one: number, other: number): number {
@@ -75,9 +78,9 @@ export class Tree {
       this.addRest(item, read.continues);
     }
 
-    const key = `${keyOf(item.space, { at: item.offset, size })}/${item.type}`;
+    const key = `${keyOf(item.space, { at: item.offset, size })}/${hashIfLonger(item.type, LONGEST_TYPE)}`;
     if (this.byPlace.has(key)) {
-      refuse(`another item of the type "${item.type}" has the same place`);
+      refuse(`another item of the type ${show(item.type)} has the same place`);
     }
     this.byPlace.set(key, item);
     parent?.children.push(item);
@@ -109,7 +112,7 @@ export class Tree {
     if (last === undefined || count !== place.length - 1) {
       return undefined;
     }
-    const item = this.byPlace.get(`${keyOf(space, last)}/${type}`);
+    const item = this.byPlace.get(`${keyOf(space, last)}/${hashIfLonger(type, LONGEST_TYPE)}`);
     return guid === undefined || item?.guid === guid ? item : undefined;
   }
 
@@ -217,7 +220,7 @@ export class Tree {
       refuse('it continues an item that has no "inner", or has "packing"');
     }
     if (item.type !== rest.type) {
-      refuse(`it continues an item of the type "${item.type}", but its own is "${rest.type}"`);
+      refuse(`it continues an item of the type ${show(item.type)}, but its own is ${show(rest.type)}`);
     }
     if (rest.children.length > 0) {
       refuse('an item with "continues" can\'t have items in it');

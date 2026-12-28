@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Writes the JSON Schema of UTEF. The fixed names come from the enums of UEFITool's code:
-python3 -I schema/make_schema.py UEFITOOL_COMMON SCHEMA_FILE"""
+python3 -I schema/make_schema.py UEFITOOL_COMMON SCHEMA_FILE
+
+What readers of version 1 go by never changes, whatever the code has later. Those lists come from the schema beside this
+script, and are written as they are there."""
 import json
+import os
 import re
 import sys
 
 COMMON, OUT = sys.argv[1:]
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'utef.schema.json'), encoding='utf-8') as f:
+    FROZEN = {name: rule for name, rule in json.load(f)['$defs'].items() if name.startswith('first-type')}
 
 
 def text(name):
@@ -137,15 +143,21 @@ ITEM_OF_OUTCOME = dict({'type': 'object', 'properties': {'item': REF('item'), 't
                         'anyOf': [with_('item'), with_('text')]}, **OWN)
 
 
+# Which types are what. A new one is added here
+KINDS_OF_ITEMS = {'file': ['file'], 'section': ['section'], 'volume': ['volume'],
+                  'microcode': ['intel-microcode', 'amd-microcode']}
+
+
 def item_rules():
     with_subtypes = [t for t in types if t in subtypes]
     rest = dict({'header': {'const': 0}}, **none_of('tail', 'alignment', 'inner', 'packing'))
     root = dict({'at': {'const': 0}, 'place': {'type': 'array', 'maxItems': 1}},
                 **none_of('alignment', 'inner', 'packing', 'continues', 'image_ranges'))
-    rules = [when('type', ['file', 'section'], with_('number'), without('number')),
-             when('type', ['file', 'section', 'volume'], None, without('guid')),
+    files, sections, volumes, microcode = KINDS_OF_ITEMS.values()
+    rules = [when('type', files + sections, with_('number'), without('number')),
+             when('type', files + sections + volumes, None, without('guid')),
              when('type', [fixed(t) for t in with_subtypes], with_('subtype'), without('subtype')),
-             when('type', ['intel-microcode', 'amd-microcode'], with_('microcode'), without('microcode')),
+             when('type', microcode, with_('microcode'), without('microcode')),
              beside('guid', without('name')),
              beside('continues', {'properties': rest}),
              when('path', ['0'], {'properties': root})]
@@ -298,7 +310,12 @@ defs = {
     'which': letters('^(all|[1-9][0-9]*/[1-9][0-9]*)$', WHICH),
     'patch': shape({'write': REF('digits')}, {'find': dict(REF('digits'), maxLength=8192), 'offset': NUMBER},
                    oneOf=[with_('find'), with_('offset')]),
-    'type': {'description': 'The type of an item', 'enum': [fixed(t) for t in types]},
+    'type': {'description': 'The type of an item, as programs write it today. A reader accepts any other name too',
+             'enum': [fixed(t) for t in types]},
+    **FROZEN,
+    'kinds-of-items': {'description': 'Which types are files, sections, volumes and updates of microcode. A change '
+                                      'finds only these by a GUID, a number or a microcode',
+                       'properties': {kind: ENUM(*names) for kind, names in KINDS_OF_ITEMS.items()}},
     'place': dict(LIST(REF('range'), 32),
                   description='Where an item lies: in the image, then in the data that each item before has inside'),
     'item': shape({'place': REF('place'), 'type': REF('type')}, {'guid': REF('guid'), 'path': REF('path')},
@@ -338,6 +355,9 @@ def dump(value, indent=0, width=115):
     return '[\n' + ',\n'.join(pad + r for r in rows) + '\n' + ' ' * indent + ']'
 
 
+gone = set(FROZEN['first-type']['enum']) - set(defs['type']['enum'])
+if gone:
+    sys.exit('Version 1 has types that the code has no more: ' + ', '.join(sorted(gone)))
 with open(OUT, 'w', encoding='utf-8') as f:
     f.write(dump(schema) + '\n')
 with open(OUT, encoding='utf-8') as f:

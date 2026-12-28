@@ -3,6 +3,7 @@
 package utef
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -115,10 +116,23 @@ func TestFieldsOfItems(t *testing.T) {
 		{"number of another type", "no number", []string{plain(`,"number":1`)}},
 		{"number too large", "number", []string{section(`,"number":256`)}},
 		{"type without its subtype", "without subtype", []string{other("volume", "")}},
-		{"subtype of another type", "no subtype", []string{plain(`,"subtype":"raw"`)}},
+		{"first subtype of a type", "", []string{plain(`,"subtype":"raw"`)}},
+		{"first subtype that is no name", "subtype", []string{plain(`,"subtype":"raw-"`)}},
 		{"subtype that is no name", "subtype", []string{other("volume", `,"subtype":"A b"`)}},
 		{"later subtype", "", []string{other("volume", `,"subtype":"ffs9"`)}},
-		{"later type", "type", []string{other("volume9", "")}},
+		{"later type", "", []string{other("volume9", "")}},
+		{"type that is no name", "type", []string{other("Volume", "")}},
+		{"later type with a number", "", []string{other("volume9", `,"number":0`)}},
+		{"later type with a guid", "", []string{other("volume9", `,"guid":"`+guidA+`"`)}},
+		{"later type with a microcode", "", []string{other("volume9", `,"microcode":"0x1"`)}},
+		{"later type with a subtype", "", []string{other("volume9", `,"subtype":"raw"`)}},
+		{"later type with all of them", "", []string{
+			other("volume9", `,"number":255,"guid":"`+guidA+`","microcode":"0x1","subtype":"raw"`)}},
+		{"later type with a wrong number", "number", []string{other("volume9", `,"number":256`)}},
+		{"later type with a wrong guid", "guid", []string{other("volume9", `,"guid":"A"`)}},
+		{"later type with a wrong microcode", "microcode", []string{other("volume9", `,"microcode":""`)}},
+		{"later type with a wrong subtype", "subtype", []string{other("volume9", `,"subtype":""`)}},
+		{"later type with guid and name", "name too", []string{other("volume9", `,"name":"a","guid":"`+guidA+`"`)}},
 		{"later packing", "", []string{plain(`,"packing":"lzma-9"`)}},
 		{"packing that is no name", "packing", []string{plain(`,"packing":"LZMA"`)}},
 		{"guid of another type", "no guid", []string{plain(`,"guid":"` + guidA + `"`)}},
@@ -135,6 +149,94 @@ func TestFieldsOfItems(t *testing.T) {
 		{"empty name", "name", []string{plain(`,"name":""`)}},
 		{"address", "address", []string{plain(`,"address":"0xFF"`)}},
 	})
+}
+
+// Which fields a type has is checked only for those that version 1 began with, whatever types this reader knows.
+func TestFieldsOfLearnedTypes(t *testing.T) {
+	learn(t, itemType{name: "kind-of-file", isFile: true, subtypes: names("raw")})
+	learn(t, itemType{name: "kind-of-microcode", isMicrocode: true})
+	other := func(kind, more string) string { return itemOf(kind, "0.0", 0, 0, 9, more, 0, 9) }
+	checkTrees(t, []treeCase{
+		{"file without its fields", "", []string{other("kind-of-file", "")}},
+		{"file with a microcode", "", []string{other("kind-of-file", `,"microcode":"0x1"`)}},
+		{"microcode without its field", "", []string{other("kind-of-microcode", "")}},
+		{"microcode with a number", "", []string{other("kind-of-microcode", `,"number":1`)}},
+		{"file with guid and name", "name too", []string{other("kind-of-file", `,"name":"a","guid":"`+guidA+`"`)}},
+	})
+}
+
+// Each name comes back as it was written, and beside it whether this reader knows it.
+func TestNamesAreKept(t *testing.T) {
+	long := strings.Repeat("long-", 20_000) + "name"
+	own := func(kind string, n int, more string) string {
+		return itemOf(kind, fmt.Sprintf("0.%d", n), 10*n, 0, 10, more, 10*n, 10)
+	}
+	tree := readTree(t, lines(startOf("tree", ""),
+		strings.Replace(rootItem, `"image","subtype":"uefi"`, `"kind-of-image","subtype":"uefi"`, 1),
+		own("volume", 0, `,"subtype":"ffs9"`),
+		own("free-space", 1, `,"subtype":"kind-of-space"`),
+		own("free-space", 2, `,"packing":"lzma-9"`),
+		own(`\u006bind-of-file`, 3, `,"subtype":"r\u0061w9","packing":"\u006czma9","number":0`),
+		own("unknown", 4, `,"subtype":"unknown","packing":"unknown"`),
+		own("section", 5, `,"subtype":"unknown","packing":"unknown","number":0`),
+		own(long, 6, `,"subtype":"a`+long+`","packing":"b`+long+`"`),
+		endDone))
+	for i, should := range []struct {
+		names     [3]string // The type, the subtype and the packing
+		known     [3]bool
+		hasNumber bool
+	}{
+		{[3]string{"kind-of-image", "uefi", ""}, [3]bool{false, false, true}, false},
+		{[3]string{"volume", "ffs9", ""}, [3]bool{true, false, true}, false},
+		{[3]string{"free-space", "kind-of-space", ""}, [3]bool{true, false, true}, false},
+		{[3]string{"free-space", "", "lzma-9"}, [3]bool{true, true, false}, false},
+		{[3]string{"kind-of-file", "raw9", "lzma9"}, [3]bool{false, false, false}, true},
+		{[3]string{"unknown", "unknown", "unknown"}, [3]bool{false, false, true}, false},
+		{[3]string{"section", "unknown", "unknown"}, [3]bool{true, true, true}, true},
+		{[3]string{long, "a" + long, "b" + long}, [3]bool{false, false, false}, false},
+	} {
+		item := &tree.Items[i]
+		if got := [3]string{item.Type, item.Subtype, item.Packing}; got != should.names {
+			t.Errorf("the names of %s are %.99q", item.Path, got)
+		}
+		if got := [3]bool{item.IsTypeKnown(), item.IsSubtypeKnown(), item.IsPackingKnown()}; got != should.known {
+			t.Errorf("what is known of %s: %v", item.Path, got)
+		}
+		if item.HasNumber != should.hasNumber {
+			t.Errorf("%s has a number or not", item.Path)
+		}
+	}
+}
+
+// Two unknown types are the same if their names are, and different ones otherwise.
+func TestUnknownTypesAreCompared(t *testing.T) {
+	at := func(kind, path string, size int) string { return itemOf(kind, path, 0, 0, size, "", 0, size) }
+	about := func(kind string, size int) string {
+		return `{"kind":"message","level":"info","code":"a","text":"b","item":` + pointer(kind, 0, size) + `}`
+	}
+	joined := func(kind string) string {
+		return itemOf(kind, "0.0", 100, 10, 40, `,"inner":{"at":1000,"size":80}`, 100, 50)
+	}
+	rest := func(kind, of string) string {
+		return itemOf(kind, "0.1", 500, 0, 30, `,"continues":`+pointer(of, 100, 50), 500, 30)
+	}
+	checkTrees(t, []treeCase{
+		{"two at one place", "", []string{at("kind-a", "0.0", 9), at("kind-b", "0.0.0", 9), about("kind-b", 9)}},
+		{"one twice at a place", "same place and", []string{at("kind-a", "0.0", 9), at("kind-a", "0.0.0", 9)}},
+		{"beside a known one", "", []string{at("bios-id", "0.0", 9), at("kind-a", "0.0.0", 9), about("bios-id", 9)}},
+		{"message about another one", "exactly", []string{at("kind-a", "0.0", 9), about("kind-b", 9)}},
+		{"message about unknown", "exactly", []string{at("kind-a", "0.0", 9), about("unknown", 9)}},
+		{"joined", "", []string{joined("kind-a"), rest("kind-a", "kind-a")}},
+		{"joined with another one", "another type", []string{joined("kind-a"), rest("kind-b", "kind-a")}},
+		{"joined and looked for by another one", "isn't there", []string{joined("kind-a"), rest("kind-a", "kind-b")}},
+	})
+	tree := readTree(t, treeOf(at("kind-a", "0.0", 9), at("kind-b", "0.0.0", 9), at("sound", "0.0.0.0", 9)))
+	for kind, path := range map[string]string{"kind-a": "0.0", "kind-b": "0.0.0", "sound": "0.0.0.0",
+		"kind-c": "0.0.0.0"} { // The last one is only the fallback
+		if got := tree.Items[tree.Locate(Pointer{Place: []Range{{0, 9}}, Type: kind})].Path; got != path {
+			t.Errorf("%s is %s and not %s", kind, got, path)
+		}
+	}
 }
 
 func TestMessagesOfTree(t *testing.T) {

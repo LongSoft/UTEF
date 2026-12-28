@@ -167,9 +167,12 @@ static utef_result check_problem(utef_reader *U_NONNULL r)
     return FINE;
 }
 
+/* A word that is not known here is none of those that these rules name */
 static utef_result check_refusal(utef_reader *U_NONNULL r)
 {
     const uint32_t error = utef_name_at(r, r->at[F_ERROR], &utef_errors);
+    if (utef_text_is(utef_text_at(r, r->at[F_ERROR]), "needs-version3")) /* From before the first version */
+        return utef_refuse(r, "the error needs-version3 has another name today");
     if (has(r, F_ERROR) && utef_name_at(r, r->at[F_REASON], &utef_reasons) != REASON_BUILD)
         return utef_refuse(r, "an error stands only with the reason build");
     if (has(r, F_MISSING) && error != ERROR_NO_ROOM && error != ERROR_SIZE_TOO_LARGE)

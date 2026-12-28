@@ -21,8 +21,8 @@ constexpr Rule RESOLVED[] = {
 };
 constexpr Rule REFUSAL[] = {
     {Key::Kind, Form::Name, NEEDED, List::Kind},
-    {Key::Reason, Form::Name, NEEDED, List::Reason},
-    {Key::Error, Form::Name, OPTIONAL, List::BuildError},
+    {Key::Reason, Form::OpenName, NEEDED, List::Reason},
+    {Key::Error, Form::OpenName, OPTIONAL, List::BuildError},
     {Key::Missing, Form::Number, OPTIONAL},
     {Key::Tried, Form::About, OPTIONAL},
     {Key::InTheWay, Form::About, OPTIONAL},
@@ -30,7 +30,7 @@ constexpr Rule REFUSAL[] = {
 };
 constexpr Rule QUESTION[] = {
     {Key::Kind, Form::Name, NEEDED, List::Kind},
-    {Key::Risk, Form::Name, NEEDED, List::Risk},
+    {Key::Risk, Form::OpenName, NEEDED, List::Risk},
     {Key::Text, Form::Text, NEEDED},
     {Key::Allowed, Form::Boolean, NEEDED},
     {Key::Items, Form::Abouts, OPTIONAL}
@@ -42,7 +42,7 @@ constexpr Rule NOTE[] = {
 };
 constexpr Rule LOG[] = {
     {Key::Kind, Form::Name, NEEDED, List::Kind},
-    {Key::Result, Form::Name, NEEDED, List::LogResult},
+    {Key::Result, Form::OpenName, NEEDED, List::LogResult},
     {Key::Text, Form::Text, NEEDED},
     {Key::Item, Form::Pointing, OPTIONAL},
     {Key::Causes, Form::Pointings, OPTIONAL},
@@ -87,6 +87,10 @@ bool Stream::check_outcome_line(Kind kind, const json::Document& line) {
 bool Stream::check_refusal(const json::Document& line) {
     if (!check_fields(line, view_of(REFUSAL))) {
         return false;
+    }
+    if (fields_.has(Key::Error) && fields_.text(Key::Error) == literal("needs-version3")) {
+        // That is no later name, but the one that drafts of the format had
+        return fail("`error` is `needs-version3`, which is `needs-newer-version` in version 1");
     }
     if (fields_.has(Key::Error) && !fields_.is(Key::Reason, Reason::Build)) {
         return fail("`error` is there with another `reason` than `build`");

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LongSoft/UTEF/go/internal/schemanames"
@@ -32,6 +33,45 @@ func TestNamesAreThoseOfTheSchema(t *testing.T) {
 	}
 	if !bytes.Equal(is, should) {
 		t.Error("names_gen.go is out of date: run go generate")
+	}
+}
+
+// A schema that contradicts itself gives no names, or the reader would go by one half of it.
+func TestSchemaThatContradictsItself(t *testing.T) {
+	const demands, lists = `"required":["subtype"]`, `"properties":{"subtype":{"enum":["raw"]}}`
+	for _, one := range []struct {
+		list, kind, then string
+		words            string // Of the error, or empty if there is none
+	}{
+		{"type", "kind-of-sound", ``, ""},
+		{"type", "kind-of-sound", demands + "," + lists, ""},
+		{"type", "kind-of-sound", demands, "don't fit together"},
+		{"type", "kind-of-sound", lists, "don't fit together"},
+		{"first-type", "kind-of-sound", ``, "first-type has the type"},
+		{"first-type-with-subtype", "kind-of-sound", ``, "first-type-with-subtype has the type"},
+	} {
+		var schema map[string]any
+		if err := json.Unmarshal(readSchema(t), &schema); err != nil {
+			t.Fatal(err)
+		}
+		var rule any
+		err := json.Unmarshal([]byte(`{"if":{"properties":{"type":{"enum":["`+one.kind+`"]}}},"then":{`+one.then+`}}`),
+			&rule)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defs := schema["$defs"].(map[string]any)
+		list, item := defs[one.list].(map[string]any), defs["line-item"].(map[string]any)
+		list["enum"] = append(list["enum"].([]any), one.kind)
+		item["allOf"] = append(item["allOf"].([]any), rule)
+		changed, err := json.Marshal(schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = schemanames.Generate(changed)
+		if (err == nil) != (one.words == "") || err != nil && !strings.Contains(err.Error(), one.words) {
+			t.Errorf("%s with %q: %v", one.list, one.then, err)
+		}
 	}
 }
 
@@ -116,14 +156,34 @@ func TestTypes(t *testing.T) {
 		if kind.name != name || !isFixedName(name) {
 			t.Errorf("%s has the name %s", name, kind.name)
 		}
-		if should := name == "file" || name == "section"; kind.numbered != should {
-			t.Errorf("%s has a number or not", name)
+		if !namesFirstType[name] { // The schema can have more of them
+			continue
 		}
-		if should := name == "file" || name == "section" || name == "volume"; kind.hasGUID != should {
-			t.Errorf("%s has a guid or not", name)
+		if should := name == "file"; kind.isFile != should {
+			t.Errorf("%s is a file or not", name)
+		}
+		if should := name == "section"; kind.isSection != should {
+			t.Errorf("%s is a section or not", name)
+		}
+		if should := name == "volume"; kind.isVolume != should {
+			t.Errorf("%s is a volume or not", name)
 		}
 		if should := name == "intel-microcode" || name == "amd-microcode"; kind.isMicrocode != should {
-			t.Errorf("%s has a microcode or not", name)
+			t.Errorf("%s is microcode or not", name)
+		}
+	}
+	for name := range namesFirstType {
+		if itemTypes[name] == nil {
+			t.Errorf("the first type %s is unknown", name)
+		}
+	}
+	for _, f := range typedFields {
+		for _, set := range []nameSet{f.has, f.need} {
+			for name := range set {
+				if !namesFirstType[name] || !f.has[name] {
+					t.Errorf("%s is no first type that can have %s", name, f.name)
+				}
+			}
 		}
 	}
 }

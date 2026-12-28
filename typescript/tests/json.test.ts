@@ -58,6 +58,37 @@ test('no field is there twice, whatever its name and however it is written', () 
   assert.equal(object.get('toString'), undefined);
 });
 
+test('very long names are like all others', () => {
+  const long = 'a'.repeat(20_000);
+  const names = ['first', `${long}1`, 'a', `${long}2`, `${long}\u{1f600}`, `${long}`, 'last'];
+  const object = parseLine(bytesOf(`{${names.map((name, at) => `"${name}":${at}`).join(',')}}`));
+  const entries = names.map((name, at): [string, number] => [name, at]);
+  // It is a map in every way, with the names in their order
+  assert.ok(object instanceof Map);
+  assert.equal(object.size, names.length);
+  assert.deepEqual([...object], entries);
+  assert.deepEqual([[...object.entries()], [...object.keys()], [...object.values()]],
+    [entries, names, names.map((_, at) => at)]);
+  const each: unknown[] = [];
+  object.forEach((value, name, map) => each.push([name, value, map === object]));
+  assert.deepEqual(each, entries.map((entry) => [...entry, true]));
+  assert.deepEqual(new Map(object), new Map(entries));
+  assert.deepEqual(names.map((name) => object.get(name)), names.map((_, at) => at));
+  assert.ok(names.every((name) => object.has(name)));
+  assert.deepEqual([object.get(`${long}3`), object.has(`${long}3`), object.has('b')], [undefined, false, false]);
+  object.set(`${long}1`, 'new').set(`${long}3`, 'more');
+  assert.deepEqual([...object.keys()], [...names, `${long}3`]);
+  assert.deepEqual([object.delete(`${long}1`), object.delete(`${long}1`), object.delete('a')], [true, false, true]);
+  assert.deepEqual([...object.keys()], ['first', ...names.slice(3), `${long}3`]);
+  object.clear();
+  assert.deepEqual([object.size, [...object]], [0, []]);
+
+  assert.match(reasonFor(`{"${long}":1,"b":2,"${long}":3}`), /"a{40}\.\.\." is there twice/);
+  assert.match(reasonFor(`{"b":1,"${long}":{"${long}":1},"\\u0061${long.slice(1)}":3}`), /is there twice/);
+  assert.match(reasonFor(`{"b":1,"${long}":1,"b":3}`), /"b" is there twice/);
+  assert.equal(reasonFor(`{"${long}":{"${long}":[{"${long}":1},{"${long}":1}]}}`), 'nothing');
+});
+
 test('strings have whole characters and no bare control characters', () => {
   for (const text of [
     '\\ud800', '\\udc00', '\\ud800a', '\\ud800\\u0041', '\\udc00\\ud800', '\\udc00\\udc00', '\\ud83d\\n',

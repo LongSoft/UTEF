@@ -99,6 +99,16 @@ func want(t *testing.T, name, input string, o Options, short, words string) {
 	}
 }
 
+// learn gives the reader a type that version 1 didn't begin with, as a later schema does.
+func learn(t *testing.T, kind itemType) {
+	t.Helper()
+	if itemTypes[kind.name] != nil {
+		t.Fatal("the reader knows the type", kind.name)
+	}
+	itemTypes[kind.name] = &kind
+	t.Cleanup(func() { delete(itemTypes, kind.name) })
+}
+
 func readTree(t testing.TB, input string) *Tree {
 	t.Helper()
 	result, err := NewReader(strings.NewReader(input), Options{}).Next()

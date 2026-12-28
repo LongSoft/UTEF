@@ -225,8 +225,21 @@ static void test_types(void)
     static const struct {
         const char *U_NONNULL type;
         const char *U_NONNULL answer;
-    } types[] = {{"padding", "no"}, {"padding\",\"subtype\":\"other", "tree 2"}, {"other", "no"}, {"Padding", "no"},
-        {"free-space", "tree 2"}, {"free-space\",\"subtype\":\"unknown", "no"}, {"free-space\",\"name\":\"a", "tree 2"},
+    } types[] = {{"padding", "no"}, {"padding\",\"subtype\":\"other", "tree 2"}, {"other", "tree 2"},
+        {"Padding", "no"}, {"other-", "no"}, {"", "no"}, {"free-space\",\"subtype\":\"Data", "no"},
+        {"free-space", "tree 2"}, {"free-space\",\"subtype\":\"unknown", "tree 2"},
+        {"free-space\",\"subtype\":\"other", "tree 2"}, {"free-space\",\"name\":\"a", "tree 2"},
+        {"free-space\",\"number\":1,\"x-\":\"", "no"}, {"section\",\"subtype\":\"raw", "no"},
+        {"section\",\"number\":1,\"x-\":\"", "no"}, {"file\",\"number\":1,\"x-\":\"", "no"}, {"volume", "no"},
+        {"intel-microcode\",\"microcode\":\"0x1\",\"subtype\":\"other", "tree 2"},
+        {"intel-microcode\",\"microcode\":\"0x1\",\"guid\":\"" GUID("1"), "no"},
+        /* An unknown type can have each of the four fields, and only their forms are checked */
+        {"other\",\"subtype\":\"other", "tree 2"}, {"other\",\"subtype\":\"Other", "no"},
+        {"other\",\"number\":255,\"x-\":\"", "tree 2"}, {"other\",\"number\":256,\"x-\":\"", "no"},
+        {"other\",\"guid\":\"" GUID("1"), "tree 2"}, {"other\",\"guid\":\"a", "no"},
+        {"other\",\"microcode\":\"0x1", "tree 2"}, {"other\",\"microcode\":\"1", "no"},
+        {"other\",\"name\":\"a", "tree 2"}, {"other\",\"name\":\"a\",\"guid\":\"" GUID("1"), "no"},
+        {"other\",\"number\":1,\"microcode\":\"0x1\",\"subtype\":\"a\",\"guid\":\"" GUID("1"), "tree 2"},
         {"free-space\",\"guid\":\"" GUID("1"), "no"}, {"region\",\"subtype\":\"bios\",\"guid\":\"" GUID("1"), "no"},
         {"volume\",\"subtype\":\"ffs2\",\"guid\":\"" GUID("1"), "tree 2"},
         {"volume\",\"subtype\":\"ffs2\",\"name\":\"a\",\"guid\":\"" GUID("1"), "no"},
@@ -286,7 +299,39 @@ static void test_order_of_lines(void)
     doc_free(&d);
 }
 
-/* What the library tells about an item, also about one with names that this version of it doesn't know */
+/* Two unknown types are the same if their names are */
+static void test_unknown_types(void)
+{
+    static const struct {
+        const char *U_NONNULL around;
+        const char *U_NONNULL inside;
+        const char *U_NONNULL pointed;
+        const char *U_NONNULL why;
+    } cases[] = {{"other", "another", "other", ""}, {"other", "another", "another", ""},
+                 {"other", "sound", "sound", ""}, {"other", "another\",\"subtype\":\"other", "other", ""},
+                 {"other", "other", "other", "the same place and type"},
+                 {"other\",\"subtype\":\"a", "other\",\"subtype\":\"b", "other", "the same place and type"},
+                 {"other", "another", "sound", "no item before it"}, {"other", "another", "othe", "no item before it"},
+                 {"other", "sound\",\"subtype\":\"new", "new", "no item before it"}};
+    doc d = {NULL, 0, 0};
+    size_t i;
+    for (i = 0; i < sizeof cases / sizeof *cases; i++) {
+        doc_clear(&d);
+        start(&d, "tree", 64, "");
+        item(&d, "0", "new-image", 0, 0, 64, "0+64", "");
+        item(&d, "0.0", cases[i].around, 0, 0, 10, "0+10", "");
+        item(&d, "0.0.0", cases[i].inside, 0, 0, 10, "0+10", "");
+        message(&d, "0+10", cases[i].pointed);
+        end(&d, "done");
+        if (cases[i].why[0] == 0)
+            EXPECT(&d, &nothing, "tree 3");
+        else
+            REFUSE(&d, &nothing, cases[i].why);
+    }
+    doc_free(&d);
+}
+
+/* What the library tells about an item */
 static void test_items(void)
 {
     doc d = {NULL, 0, 0};
@@ -309,9 +354,10 @@ static void test_items(void)
         CHECK(packed.packing != NULL && strcmp(packed.packing, "lzma") == 0);
         CHECK(packed.has_inner && packed.inner.at == 100 && packed.inner.size == 40);
         CHECK(strcmp(later.type, "file") == 0 && later.number == 240 && !later.has_guid && later.row == 2);
-        CHECK(later.subtype != NULL && strcmp(later.subtype, "unknown") == 0);
-        CHECK(inside.packing != NULL && strcmp(inside.packing, "unknown") == 0);
+        CHECK(later.subtype != NULL && strcmp(later.subtype, "later") == 0);
+        CHECK(inside.packing != NULL && strcmp(inside.packing, "later") == 0);
         CHECK(microcode.subtype == NULL && microcode.microcode == 0xa210 && microcode.number == -1);
+        CHECK(microcode.has_microcode && !file.has_microcode && microcode.is_type_known);
         CHECK(utef_tree_child(tree, 1, 2) == 6 && utef_tree_child(tree, 1, 3) == UTEF_NONE);
         CHECK(utef_tree_child(tree, 9, 0) == UTEF_NONE);
     }
@@ -327,6 +373,7 @@ void test_trees(void)
     test_roots();
     test_types();
     test_order_of_lines();
+    test_unknown_types();
     test_items();
 }
 
@@ -334,6 +381,7 @@ void test_trees(void)
    second of them on both sides of the cut. Each field of the parts can be another one */
 
 typedef struct parts {
+    const char *U_NONNULL joined_type;
     const char *U_NONNULL joined;      /* The fields of the first part behind its place */
     const char *U_NONNULL rest_type;
     const char *U_NONNULL rest;        /* The same for the rest */
@@ -346,7 +394,7 @@ typedef struct parts {
     int rest_first; /* The rest lies before the item, from 0 to 10, and its line too */
 } parts;
 
-static const parts good_parts = {",\"inner\":{\"at\":100,\"size\":40}", VOLUME, "", "10+20", "volume",
+static const parts good_parts = {VOLUME, ",\"inner\":{\"at\":100,\"size\":40}", VOLUME, "", "10+20", "volume",
                                  ",\"image_ranges\":[{\"at\":10,\"size\":15}]",
                                  ",\"image_ranges\":[{\"at\":25,\"size\":5},{\"at\":60,\"size\":15}]", 0, 0, 0};
 
@@ -367,8 +415,8 @@ static void put_parts(doc *U_NONNULL d, const parts *U_NONNULL p)
     item(d, "0", PADDING, 0, 0, 100, "0+100", "");
     if (p->rest_first)
         put_rest(d, p, "0.0", 0, "0,\"size\":20");
-    item(d, p->rest_first ? "0.1" : "0.0", VOLUME, p->rest_first ? 30 : 10, 4, 16, p->rest_first ? "30+20" : "10+20",
-         p->joined);
+    item(d, p->rest_first ? "0.1" : "0.0", p->joined_type, p->rest_first ? 30 : 10, 4, 16,
+         p->rest_first ? "30+20" : "10+20", p->joined);
     item(d, p->rest_first ? "0.1.0" : "0.0.0", RAW_FILE, 100, 4, 11, p->rest_first ? "30+20 0+15" : "10+20 0+15",
          p->first_ranges);
     item(d, p->rest_first ? "0.1.1" : "0.0.1", RAW_FILE, 115, 4, 16, p->rest_first ? "30+20 15+20" : "10+20 15+20",
@@ -416,6 +464,17 @@ static void test_parts(void)
     p = good_parts; /* The rest has another type than its item */
     p.rest_type = "free-space";
     split(&p, "", "of another type");
+    p = good_parts; /* Unknown types go by their names */
+    p.joined_type = p.rest_type = p.continued_type = "other";
+    split(&p, "tree 5", "");
+    p.rest_first = 1;
+    p.continued = "30+20";
+    p.second_ranges = ",\"image_ranges\":[{\"at\":0,\"size\":15},{\"at\":45,\"size\":5}]";
+    split(&p, "tree 5", "");
+    p.rest_type = "another";
+    split(&p, "", "of another type");
+    p.continued_type = "another";
+    split(&p, "", "that isn't there");
     p = good_parts; /* It points to a type that no item has there */
     p.continued_type = "file";
     split(&p, "", "that isn't there");

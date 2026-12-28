@@ -3,6 +3,7 @@
 // text is long.
 import { LARGEST_NUMBER } from './json.ts';
 import type { JsonValue } from './json.ts';
+import { Known } from './known.ts';
 import { Refusal, refuse, show } from './refusal.ts';
 
 /**
@@ -70,7 +71,7 @@ function areWords(name: string, others: RegExp): boolean {
   return name !== '' && !others.test(name) && !name.startsWith('-') && !name.endsWith('-') && !name.includes('--');
 }
 
-/** Any fixed name, also one that this version doesn't have */
+/** Any fixed name, also one that this reader doesn't know */
 export function fixedName(value: JsonValue): string {
   const read = string(value);
   return areWords(read, /[^a-z0-9-]/) ? read : refuse(`${show(read)} is no fixed name`);
@@ -78,11 +79,17 @@ export function fixedName(value: JsonValue): string {
 
 /** One of these fixed names. Any other is refused */
 export function oneOf<const T extends string>(names: readonly T[]): Form<T> {
-  const known = new Map<string, T>(names.map((name) => [name, name]));
+  const known = new Known(names);
   return (value) => {
     const read = string(value);
-    return known.get(read) ?? refuse(`${show(read)} is not known`);
+    return known.find(read) ?? refuse(`${show(read)} is not known`);
   };
+}
+
+/** One of these fixed names or, outside of changes, any other one. That one comes back as it was written */
+export function oneOfOrNew(names: readonly string[]): Form<string> {
+  const [known, onlyKnown] = [new Known(names), oneOf(names)];
+  return (value, strict) => (strict ? onlyKnown(value, strict) : known.find(string(value)) ?? fixedName(value));
 }
 
 export function messageCode(value: JsonValue): string {

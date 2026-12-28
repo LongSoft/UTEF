@@ -12,12 +12,19 @@ use crate::values;
 const STRUCTURAL: [&str; 9] =
     ["data", "list", "plan", "line", "new_image", "image", "module", "continues", "alignment"];
 
+/// The words of reports that later programs add to, by the definition of the line in the schema and the field. Any name
+/// is accepted in these. One that this reader doesn't know is none of those that a rule names.
+const OPEN: [(&str, &str); 6] = [
+    ("line-refusal", "reason"), ("line-refusal", "error"), ("line-question", "risk"), ("line-log", "result"),
+    ("line-handler", "how"), ("line-call", "ending"),
+];
+
 /// How an object is read
 #[derive(Clone, Copy)]
 pub struct Scope<'a> {
     /// The fixed names
     pub names: &'a Names,
-    /// Whether an unknown field refuses the stream, as in `changes`
+    /// Whether an unknown field or type refuses the stream, as in `changes`
     pub is_strict: bool,
 }
 
@@ -78,12 +85,12 @@ impl<'a> Fields<'a> {
         self.maybe(name, read)?.ok_or_else(|| format!("{name} is missing"))
     }
 
-    /// A field whose value has to be in the schema's list
+    /// A field whose value has to be in the schema's list, unless it is one of those that any name is accepted in
     pub fn maybe_fixed(&mut self, name: &'static str) -> Result<Option<&'a str>, String> {
         let set = self.set;
         self.maybe(name, |scope, value| {
             let fixed = values::fixed(scope, value)?;
-            match scope.names.has(set, name, fixed) {
+            match scope.names.has(set, name, fixed) || OPEN.contains(&(set, name)) {
                 true => Ok(fixed),
                 false => Err(format!("nothing is known of the value {}", short(fixed))),
             }
@@ -120,6 +127,17 @@ impl<'a> Fields<'a> {
     }
 }
 
+/// The words in a line of a report that this reader doesn't know, each with its field. The line was accepted already.
+pub fn unknown_words<'a>(names: &Names, object: &'a Object) -> Vec<(&'static str, &'a str)> {
+    let Some(Value::String(kind)) = object.get("kind") else { return Vec::new() };
+    let of_line = OPEN.iter().filter(|(set, _)| set.strip_prefix("line-") == Some(kind));
+    let words = of_line.filter_map(|(set, field)| match object.get(field) {
+        Some(Value::String(word)) if !names.has(set, field, word) => Some((*field, word.as_str())),
+        _ => None,
+    });
+    words.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +158,26 @@ mod tests {
             assert!(finish(line, true).is_err());
         }
         assert!(finish("{\"x-a\":null,\"x-\":\"\",\"text\":\"a\"}", true).is_ok());
+    }
+
+    #[test]
+    fn unknown_words_are_told_by_their_field() {
+        let names = Names::load().unwrap();
+        let words = |line: &str| {
+            let object = parse(line.as_bytes()).unwrap();
+            let words = unknown_words(&names, &object);
+            words.iter().map(|(field, word)| format!("{field}={word}")).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(words(r#"{"kind":"refusal","reason":"build","error":"later"}"#), "error=later");
+        assert_eq!(words(r#"{"kind":"refusal","reason":"later"}"#), "reason=later");
+        assert_eq!(words(r#"{"kind":"handler","how":"later"}"#), "how=later");
+        // Known ones, and those of a field that is skipped here
+        assert_eq!(words(r#"{"kind":"log","result":"packed","risk":"later"}"#), "");
+        assert_eq!(words(r#"{"kind":"note","text":"a","result":"later"}"#), "");
+        // Only these six are open
+        for (set, field) in [("line-access", "how"), ("line-item/coverage", "result"), ("line-end", "exit")] {
+            assert!(!OPEN.contains(&(set, field)));
+        }
     }
 
     #[test]

@@ -28,7 +28,7 @@ type rangeKey struct {
 
 type placeKey struct {
 	rangeKey
-	kind *itemType
+	name string // Of the type
 }
 
 // treeReader checks the items of a tree one after the other.
@@ -198,7 +198,7 @@ func (t *treeReader) checkSplit(item *Item, v *Value) error {
 func (t *treeReader) add(item Item, v *Value) error {
 	index := len(t.tree.Items)
 	where := rangeKey{item.space, t.tree.lastRange(&item)}
-	key := placeKey{where, item.kind}
+	key := placeKey{where, item.Type}
 	if _, ok := t.tree.places[key]; ok {
 		return errors.New("two items have the same place and the same type")
 	}

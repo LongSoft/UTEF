@@ -80,6 +80,7 @@ uint64_t utef_number_at(const utef_reader *U_NONNULL r, uint32_t value); /* 0 if
 uint32_t utef_name_at(const utef_reader *U_NONNULL r, uint32_t value, const utef_names *U_NONNULL names);
 utef_range utef_range_at(const utef_reader *U_NONNULL r, uint32_t value);
 utef_file_id utef_file_id_at(const utef_reader *U_NONNULL r, uint32_t value);
+/* Its type is good as long as the line */
 void utef_pointer_at(const utef_reader *U_NONNULL r, uint32_t value, utef_pointer *U_NONNULL pointer);
 
 /* rules.c: findings, outcomes and runs, and what all contents share */

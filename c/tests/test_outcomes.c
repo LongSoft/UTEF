@@ -54,24 +54,31 @@ static void test_lines(void)
          "\"in_the_way\":{\"text\":\"a\"},\"ways_out\":\"a\"");
     good("\"refusal\",\"reason\":\"build\",\"error\":\"size-too-large\",\"missing\":5");
     bad("\"refusal\"", "reason is missing");
-    bad("\"refusal\",\"reason\":\"other\"", "not known here");
+    good("\"refusal\",\"reason\":\"other\",\"tried\":{\"text\":\"a\"}");
+    bad("\"refusal\",\"reason\":\"Other\"", "has another form");
+    bad("\"refusal\",\"reason\":\"other\",\"error\":\"no-room\"", "only with the reason build");
     bad("\"refusal\",\"reason\":\"container\",\"error\":\"no-room\"", "only with the reason build");
     bad("\"refusal\",\"reason\":\"build\",\"error\":\"overlapping\",\"missing\":5", "only with the errors");
     bad("\"refusal\",\"reason\":\"build\",\"missing\":5", "only with the errors");
-    bad("\"refusal\",\"reason\":\"build\",\"error\":\"other\"", "not known here");
+    good("\"refusal\",\"reason\":\"build\",\"error\":\"other\"");
+    bad("\"refusal\",\"reason\":\"build\",\"error\":\"other\",\"missing\":5", "only with the errors");
+    bad("\"refusal\",\"reason\":\"build\",\"error\":\"\"", "has another form");
+    bad("\"refusal\",\"reason\":\"build\",\"error\":\"needs-version3\"", "another name today");
     bad("\"refusal\",\"reason\":\"build\",\"tried\":{}", "line 2");
     bad("\"refusal\",\"reason\":\"build\",\"tried\":[{\"text\":\"a\"}]", "line 2");
     bad("\"refusal\",\"reason\":\"build\",\"tried\":\"a\"", "line 2");
     good("\"question\",\"risk\":\"recovery\",\"allowed\":true" TEXT ",\"items\":[{" ITEM "},{\"text\":\"a\"}]");
     bad("\"question\",\"risk\":\"recovery\"" TEXT, "allowed is missing");
     bad("\"question\",\"risk\":\"recovery\",\"allowed\":1" TEXT, "has another form");
-    bad("\"question\",\"risk\":\"other\",\"allowed\":true" TEXT, "not known here");
+    good("\"question\",\"risk\":\"other\",\"allowed\":true" TEXT);
+    bad("\"question\",\"risk\":\"other-\",\"allowed\":true" TEXT, "has another form");
     good("\"note\"" TEXT "," ITEM);
     bad("\"note\"", "text is missing");
     good("\"log\",\"result\":\"changed\"" TEXT ",\"packed_size\":1,\"causes\":[{\"place\":[{\"at\":0,\"size\":1}],"
          "\"type\":\"file\"}]");
     bad("\"log\",\"result\":\"changed\"" TEXT ",\"packed_size\":0", "has another form");
-    bad("\"log\",\"result\":\"other\"" TEXT, "not known here");
+    good("\"log\",\"result\":\"other\"" TEXT);
+    bad("\"log\",\"result\":1" TEXT, "has another form");
     bad("\"log\",\"result\":\"changed\"", "text is missing");
     good("\"message\",\"level\":\"info\",\"code\":\"a\"" TEXT);
     bad("\"item\"", "can't be in this stream");
@@ -82,11 +89,14 @@ static void test_lines(void)
         "has another form");
     bad("\"note\"" TEXT ",\"item\":{\"place\":[{\"at\":0}],\"type\":\"file\"}", "size is missing");
     good("\"note\"" TEXT ",\"item\":{\"place\":[{\"at\":0,\"size\":1}],\"type\":\"file\",\"which\":1,\"line\":1}");
+    good("\"note\"" TEXT ",\"item\":{\"place\":[{\"at\":0,\"size\":1}],\"type\":\"other\"}");
+    bad("\"note\"" TEXT ",\"item\":{\"place\":[{\"at\":0,\"size\":1}],\"type\":\"Other\"}", "has another form");
 }
 
 static void test_exits(void)
 {
 #define QUESTION(allowed) "\"question\",\"risk\":\"recovery\",\"allowed\":" allowed TEXT
+#define NEW_QUESTION(allowed) "\"question\",\"risk\":\"other\",\"allowed\":" allowed TEXT
     static const struct {
         const char *U_NONNULL extra;
         const char *U_NONNULL line;
@@ -113,6 +123,11 @@ static void test_exits(void)
         {LIST, QUESTION("true"), "done", NEW_IMAGE, "outcome"},
         {LIST, QUESTION("false"), "done", NEW_IMAGE, "no"},
         {LIST, QUESTION("false"), "refused", "", "no"},
+        {LIST, NEW_QUESTION("true"), "done", NEW_IMAGE, "outcome"},
+        {LIST, NEW_QUESTION("false"), "open-questions", "", "outcome"},
+        {LIST, NEW_QUESTION("false"), "done", NEW_IMAGE, "no"},
+        {LIST, "\"refusal\",\"reason\":\"other\"", "refused", "", "outcome"},
+        {LIST, "\"refusal\",\"reason\":\"other\"", "done", NEW_IMAGE, "no"},
         {LIST, "", "open-questions", "", "no"},
         {LIST, "", "other", "", "no"},
         {LIST, "\"log\",\"result\":\"changed\"" TEXT ",\"written\":[{\"at\":1,\"size\":99}]", "done", NEW_IMAGE,

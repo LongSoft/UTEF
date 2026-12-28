@@ -8,16 +8,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/format"
+	"slices"
 	"sort"
 	"strings"
 )
 
 type object = map[string]any
 
-// itemType is what the rules for a line item say about one type.
+// itemType is what the schema says about one type.
 type itemType struct {
-	numbered, hasGUID, isMicrocode bool
-	subtypes                       []string
+	kind     string // What its items are, such as File. Empty for most types
+	subtypes []string
 }
 
 // Generate returns the Go file for this schema.
@@ -64,34 +65,42 @@ func collect(sets map[string][]string, name string, schema any) {
 	}
 }
 
-// itemTypes reads the rules of a line item that depend on its type.
+// itemTypes reads which types there are, what they are, and the rules of a line item about their subtypes. The other
+// rules there are for writers only, as they grow with the types.
 func itemTypes(defs object) (map[string]*itemType, error) {
-	kinds, _ := defs["type"].(object)
 	types := map[string]*itemType{}
-	for _, name := range strs(kinds["enum"]) {
+	for _, name := range strs(dig(defs, "type", "enum")) {
 		types[name] = &itemType{}
+	}
+	for _, list := range []string{"first-type", "first-type-with-subtype"} {
+		for _, name := range strs(dig(defs, list, "enum")) {
+			if types[name] == nil {
+				return nil, fmt.Errorf("%s has the type %s, and the list of types doesn't", list, name)
+			}
+		}
+	}
+	kinds, _ := dig(defs, "kinds-of-items", "properties").(object)
+	for kind, of := range kinds {
+		for _, name := range strs(dig(of, "enum")) {
+			if types[name] == nil || types[name].kind != "" {
+				return nil, fmt.Errorf("the type %s is of two kinds, or the list of types doesn't have it", name)
+			}
+			types[name].kind = camel(kind)
+		}
 	}
 	item, _ := defs["line-item"].(object)
 	rules, _ := item["allOf"].([]any)
 	withSubtype := map[string]bool{}
 	for _, one := range rules {
 		rule, _ := one.(object)
-		then, _ := rule["then"].(object)
-		needs := map[string]bool{}
-		for _, field := range strs(then["required"]) {
-			needs[field] = true
-		}
-		forbidsGUID := dig(rule, "else", "properties", "guid") == false
-		subtypes := strs(dig(then, "properties", "subtype", "enum"))
+		needsSubtype := slices.Contains(strs(dig(rule, "then", "required")), "subtype")
+		subtypes := strs(dig(rule, "then", "properties", "subtype", "enum"))
 		for _, name := range strs(dig(rule, "if", "properties", "type", "enum")) {
 			t := types[name]
 			if t == nil {
 				return nil, fmt.Errorf("a rule names the type %s, and the list of types doesn't", name)
 			}
-			t.numbered = t.numbered || needs["number"]
-			t.hasGUID = t.hasGUID || forbidsGUID
-			t.isMicrocode = t.isMicrocode || needs["microcode"]
-			withSubtype[name] = withSubtype[name] || needs["subtype"]
+			withSubtype[name] = withSubtype[name] || needsSubtype
 			if subtypes != nil {
 				t.subtypes = subtypes
 			}
@@ -111,7 +120,7 @@ func write(sets map[string][]string, types map[string]*itemType) ([]byte, error)
 	b.WriteString("// Code generated from schema/utef.schema.json by go generate. DO NOT EDIT.\n\n")
 	b.WriteString("package utef\n")
 	for _, name := range sorted(sets) {
-		if name != "Type" { // It is in itemTypes, with what belongs to each
+		if name != "Type" && !strings.HasPrefix(name, "KindsOfItems") { // They are in itemTypes
 			fmt.Fprintf(&b, "\nvar names%s = %s\n", name, call(sets[name]))
 		}
 	}
@@ -119,13 +128,8 @@ func write(sets map[string][]string, types map[string]*itemType) ([]byte, error)
 	for _, name := range sorted(types) {
 		t := types[name]
 		fmt.Fprintf(&b, "%q: {name: %q", name, name)
-		for _, flag := range []struct {
-			name string
-			on   bool
-		}{{"numbered", t.numbered}, {"hasGUID", t.hasGUID}, {"isMicrocode", t.isMicrocode}} {
-			if flag.on {
-				fmt.Fprintf(&b, ", %s: true", flag.name)
-			}
+		if t.kind != "" {
+			fmt.Fprintf(&b, ", is%s: true", t.kind)
 		}
 		if t.subtypes != nil {
 			b.WriteString(", subtypes: " + call(t.subtypes))

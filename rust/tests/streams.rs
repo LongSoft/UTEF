@@ -123,5 +123,8 @@ fn messages_in_a_tree_follow_their_item() {
     assert_eq!(common::tree(&[one.clone(), about("16+8", r#","path":"7""#)]), "+tree 2");
     common::refuses(&[about("16+8", ""), one.clone()], "no item before");
     common::refuses(&[one.clone(), about("16+7", "")], "no item before");
-    common::refuses(&[one, about("16+8", &format!(r#","guid":"{}""#, common::GUIDS[0]))], "no item before");
+    common::refuses(&[one.clone(), about("16+8", &format!(r#","guid":"{}""#, common::GUIDS[0]))], "no item before");
+    let later = |line: String| line.replace("\"padding\"", "\"later\"");
+    assert_eq!(common::tree(&[later(one.clone()), later(about("16+8", ""))]), "+tree 2");
+    common::refuses(&[one, later(about("16+8", ""))], "no item before");
 }

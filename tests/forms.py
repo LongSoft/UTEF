@@ -19,6 +19,9 @@ FILE = {'kind': 'item', 'path': '0.0', 'place': PLACE, 'type': 'file', 'subtype'
         'text': 'x', 'at': 0, 'header': 1, 'body': 2, 'tail': 1, 'alignment': 4, 'address': '0xffc00000',
         'packing': 'lzma', 'inner': {'at': 4096, 'size': 8}, 'info': 'x',
         'coverage': {'amount': 'full', 'by': 'hash', 'result': 'valid'}}
+# One of a type that no reader knows can have all four fields that only some of the known types have
+NEW = {'kind': 'item', 'path': '0.0', 'place': PLACE, 'type': 'no-such-type', 'subtype': 'no-such-subtype', 'number': 4,
+       'guid': GUID, 'microcode': '0x906ea', 'at': 0, 'header': 1, 'body': 3}
 UPDATE = {'kind': 'item', 'path': '0.0', 'place': PLACE, 'type': 'intel-microcode', 'name': 'x', 'microcode': '0x906ea',
           'at': 0, 'header': 1, 'body': 3}
 MAIN = {'kind': 'module', 'id': 1, 'role': 'main'}
@@ -38,7 +41,7 @@ REST = {'kind': 'item', 'path': '0.1', 'place': [{'at': 16, 'size': 4}], 'type':
 
 # For each content the lines in front of the one that is tried, and those that are
 LINES = {
-    'tree': ([ROOT], [FILE, UPDATE, dict(MESSAGE, item={'place': ROOT['place'], 'type': 'image'})]),
+    'tree': ([ROOT], [FILE, UPDATE, NEW, dict(MESSAGE, item={'place': ROOT['place'], 'type': 'image'})]),
     'findings': ([], [MESSAGE]),
     'changes': ([], [
         {'kind': 'change', 'do': 'replace', 'part': 'body', 'file': 'a/b.bin', 'sha256': SHA, 'size': 1,
@@ -50,7 +53,8 @@ LINES = {
         {'kind': 'change', 'do': 'keep', 'item': {'microcode': '0x906ea', 'which': '1/2'}},
         {'kind': 'change', 'do': 'keep', 'item': {'guid': GUID}}]),
     'outcome': ([REFUSAL], [
-        REFUSAL, MESSAGE,
+        REFUSAL, {'kind': 'refusal', 'reason': 'container'},  # Without what goes with one word only
+        {'kind': 'refusal', 'reason': 'build', 'error': 'not-packable'}, MESSAGE,
         {'kind': 'remark', 'level': 'error', 'text': 'x', 'line': 1, 'items': [POINTER]},
         {'kind': 'resolved', 'line': 1, 'items': [POINTER, POINTER]},
         {'kind': 'question', 'risk': 'recovery', 'text': 'x', 'allowed': False, 'items': [THING, {'text': 'x'}]},
@@ -87,8 +91,11 @@ OLD_NAMES = {('code', 'type'), ('hob', 'type')}
 OWN = {'x-': None, 'x-a': [{'b': ''}], 'x-kind': 'end'}
 UNKNOWN = {'other': None, 'x': 0, 'xa': [1], 'X-a': True, 'a-x': {}, 'x_a': ''}
 
-# A name in these that the schema doesn't have is taken for unknown
-OPEN, NAME = ('subtype', 'packing'), re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*\Z')
+# The fields in which any name is accepted, with the rule of the schema for the object that they are in
+OPEN = {('line-item', 'type'), ('line-item', 'subtype'), ('line-item', 'packing'), ('item', 'type'),
+        ('line-refusal', 'reason'), ('line-refusal', 'error'), ('line-question', 'risk'), ('line-log', 'result'),
+        ('line-handler', 'how'), ('line-call', 'ending')}
+NAME = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*\Z')
 
 # Values that some rule refuses. Which ones a field refuses is what the schema says
 WRONG = [
@@ -169,7 +176,7 @@ class Rules:
                 if field in right:
                     yield from (({**right, field: value}, field + ' ' + about)
                                 for value, about in self.wrong(inside, right[field])
-                                if field not in OPEN or type(value) is not str or not NAME.search(value))
+                                if (name, field) not in OPEN or type(value) is not str or not NAME.search(value))
         elif rule.get('type') == 'array':
             yield from ((value, 'instead of the list') for value in WRONG if type(value) is not list or not value)
             if 'maxItems' in rule:
@@ -210,7 +217,7 @@ def with_wrong_forms(rules):
     """Each line with a wrong form or without a field"""
     for content, lines, at in lines_with_places():
         kind = lines[at]['kind']
-        for value, about in rules.wrong(rules.all['line-' + kind], lines[at]):
+        for value, about in rules.wrong({'$ref': '#/$defs/line-' + kind}, lines[at]):
             if type(value) is not dict or kind in ('start', 'end') and value.get('kind') != kind:
                 continue  # Its stream would not begin or end there
             changed = [*lines[:at], value, *lines[at + 1:]]

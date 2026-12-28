@@ -10,6 +10,8 @@ typedef struct memory {
     uint32_t good;      /* As many of them are given out */
     int fails_once;     /* Only the first one behind them fails, and not all */
     uint32_t live;
+    size_t bytes; /* In the blocks that are live, and the most that there were at a time */
+    size_t most_bytes;
 } memory;
 
 typedef struct block_head {
@@ -36,8 +38,10 @@ static void *U_NULLABLE resize(void *U_NULLABLE context, void *U_NULLABLE block,
     memory *m = (memory *)context;
     block_head *old = block == NULL ? NULL : HEAD_OF(block), *made;
     if (size == 0) {
-        if (old != NULL)
+        if (old != NULL) {
             m->live--;
+            m->bytes -= old->size;
+        }
         free(old);
         return NULL;
     }
@@ -48,9 +52,13 @@ static void *U_NULLABLE resize(void *U_NULLABLE context, void *U_NULLABLE block,
     if (made == NULL)
         abort();
     made->size = size;
+    m->bytes += size;
+    if (m->bytes > m->most_bytes)
+        m->most_bytes = m->bytes;
     memset(BYTES_OF(made, size), 0xa5, size);
     if (old != NULL) {
         memcpy(BYTES_OF(made, size), BYTES_OF(old, old->size), old->size < size ? old->size : size);
+        m->bytes -= old->size;
         free(old);
     } else {
         m->live++;
@@ -87,7 +95,7 @@ static utef_data_answer say_fits(void *U_NULLABLE context, const utef_file_id *U
 /* A tree that needs each of the arrays, and more than once */
 static void put_tree(doc *U_NONNULL d)
 {
-    char path[100], place[100];
+    char path[100], place[100], packing[100];
     int i;
     start(d, "tree", 1000, "");
     item(d, "0", PADDING, 0, 0, 1000, "0+1000", "");
@@ -99,7 +107,8 @@ static void put_tree(doc *U_NONNULL d)
     for (i = 2; i < 200; i++) {
         print_into(path, sizeof path, "0.%d", i);
         print_into(place, sizeof place, "%d+1", 100 + i);
-        item(d, AS_WORDS(path), SECTION("24"), 100 + i, 0, 1, AS_WORDS(place), HAS(GUID("2")));
+        print_into(packing, sizeof packing, HAS(GUID("2")) ",\"packing\":\"a-new-one-%d\"", i);
+        item(d, AS_WORDS(path), SECTION("24"), 100 + i, 0, 1, AS_WORDS(place), AS_WORDS(packing));
     }
     end(d, "done");
 }
@@ -140,7 +149,7 @@ static utef_status read_with(memory *U_NONNULL m, const doc *U_NONNULL d, const 
     options.call.stream = tell;
     options.call.data = say_fits;
     options.tree = tree;
-    options.image = &image;
+    options.image = tree != NULL ? &image : NULL;
     options.keeps_trees = 1;
     reader = utef_reader_new(&options);
     if (reader != NULL) {
@@ -163,7 +172,7 @@ static utef_status read_with(memory *U_NONNULL m, const doc *U_NONNULL d, const 
 /* Lets each allocation fail in turn, alone and with all behind it. That must never look like a wrong stream */
 static void fail_at_each(const doc *U_NONNULL d, const utef_tree *U_NULLABLE tree, int streams)
 {
-    const memory all = {0, UINT32_MAX, 0, 0};
+    const memory all = {0, UINT32_MAX, 0, 0, 0, 0};
     memory m = all;
     uint32_t count, i;
     int is_right = 1;
@@ -204,7 +213,7 @@ static void test_list_allocator(void)
     uint32_t i, asked = 1;
     put_others(&d);
     for (i = 0; i <= asked; i++) {
-        memory m = {0, UINT32_MAX, 0, 0};
+        memory m = {0, UINT32_MAX, 0, 0, 0, 0};
         utef_allocator allocator;
         utef_list_reader *ONE reader;
         utef_status status = UTEF_NO_MEMORY;
@@ -223,6 +232,72 @@ static void test_list_allocator(void)
         CHECK(status == (i == 0 ? UTEF_OK : UTEF_NO_MEMORY) && m.live == 0);
         if (i == 0)
             asked = m.asked;
+    }
+    doc_free(&d);
+}
+
+/* Unknown names */
+
+static void put_name(doc *U_NONNULL d, const char *U_NONNULL field, int number, size_t size)
+{
+    doc_add(d, ",\"%s\":\"", field);
+    doc_fill(d, 'a', size);
+    doc_add(d, "%d\"", number);
+}
+
+/* Items with three unknown names each, which have this many letters and a number behind them */
+static void put_names(doc *U_NONNULL d, int count, size_t size, int are_different)
+{
+    int i;
+    doc_clear(d);
+    start(d, "tree", 1000000, "");
+    item(d, "0", PADDING, 0, 0, 1000000, "0+1000000", "");
+    for (i = 0; i < count; i++) {
+        const int number = are_different ? 3 * i : 0;
+        doc_add(d, "{\"kind\":\"item\",\"path\":\"0.%d\",\"at\":%d,\"header\":0,\"body\":1,\"place\":[{\"at\":%d,"
+                "\"size\":1}]", i, i, i);
+        put_name(d, "type", number, size);
+        put_name(d, "subtype", number + 1, size);
+        put_name(d, "packing", number + 2, size);
+        doc_add(d, "}\n");
+    }
+    end(d, "done");
+}
+
+/* A name is kept once, whatever uses it, so all of them take no more than the stream, and arrays that grow */
+static void test_memory_of_names(void)
+{
+    static const struct {
+        int count;
+        size_t size;
+        int are_different;
+        size_t most; /* Bytes for each byte of the stream, in hundredths */
+    } cases[] = {{300, 10000, 1, 260}, {300, 10000, 0, 5}, {10, 300000, 1, 260}, {20000, 1, 1, 320},
+                 {20000, 1, 0, 280}};
+    doc d = {NULL, 0, 0};
+    size_t i;
+    int j;
+    for (i = 0; i < sizeof cases / sizeof *cases; i++) {
+        memory m = {0, UINT32_MAX, 0, 0, 0, 0};
+        told t;
+        put_names(&d, cases[i].count, cases[i].size, cases[i].are_different);
+        CHECK(read_with(&m, &d, NULL, &t) == UTEF_OK && t.accepted == 1 && m.live == 0 && m.bytes == 0);
+        CHECK(m.most_bytes / cases[i].most <= d.size / 100);
+    }
+    /* Those in pointers are not kept at all */
+    doc_clear(&d);
+    start(&d, "findings", 1000, "");
+    for (j = 0; j < 300; j++) {
+        doc_add(&d, "{\"kind\":\"message\",\"level\":\"info\",\"code\":\"a\",\"text\":\"b\","
+                "\"item\":{\"place\":[{\"at\":0,\"size\":1}]");
+        put_name(&d, "type", j, 10000);
+        doc_add(&d, "}}\n");
+    }
+    end(&d, "done");
+    {
+        memory m = {0, UINT32_MAX, 0, 0, 0, 0};
+        told t;
+        CHECK(read_with(&m, &d, NULL, &t) == UTEF_OK && t.accepted == 1 && m.most_bytes < d.size / 20);
     }
     doc_free(&d);
 }
@@ -345,6 +420,7 @@ void test_memory(void)
 {
     test_allocator();
     test_list_allocator();
+    test_memory_of_names();
     test_stops();
     test_values();
 }

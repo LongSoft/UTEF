@@ -376,6 +376,7 @@ int main(void)
     test_streams();
     test_trees();
     test_split_items();
+    test_names();
     test_search();
     test_changes();
     test_outcomes();

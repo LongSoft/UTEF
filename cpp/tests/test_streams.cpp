@@ -227,7 +227,7 @@ void test_kinds_and_messages() {
     REFUSES(START + message(",\"item\":{\"path\":\"0\"}") + DONE, "`place` is missing");
     REFUSES(START + message(",\"item\":{\"place\":[{\"at\":0,\"size\":5}]}") + DONE, "`type` is missing");
     REFUSES(START + message(",\"item\":" + pointing({}, "file")) + DONE, "`place`");
-    REFUSES(START + message(",\"item\":" + pointing({{0, 5}}, "files")) + DONE, "`type`");
+    REFUSES(START + message(",\"item\":" + pointing({{0, 5}}, "Files")) + DONE, "`type`");
     REFUSES(START + message(",\"item\":" + pointing({{0, 5}}, "file", ",\"guid\":\"\"")) + DONE, "`guid`");
     // The value of a path is ignored, and its form isn't
     ACCEPTS(START + message(",\"item\":" + pointing({{0, 5}}, "file", ",\"path\":\"7.7\"")) + DONE);

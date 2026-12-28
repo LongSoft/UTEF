@@ -5,8 +5,10 @@ package utef
 import (
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // repeated gives a line many times, so that a large stream needs no memory.
@@ -176,4 +178,58 @@ func TestManyOfAll(t *testing.T) {
 	findings := strings.Replace(lines(append(append([]string{start}, point...), endDone)...), `"size":1000`,
 		`"size":1000000`, 1)
 	want(t, "many findings", findings, o, "Y", "")
+}
+
+// Names are kept, so a tree can need about as much memory as its lines have bytes, but not a multiple of that.
+func TestManyLongNames(t *testing.T) {
+	const many, size = 4000, 4000
+	word := strings.Repeat("a", size)
+	sized := func(s string) string { return strings.ReplaceAll(s, ":1000", fmt.Sprint(":", many)) }
+	all := make([]string, 0, many+3)
+	all = append(all, sized(startOf("tree", "")), sized(rootItem))
+	for i := range many {
+		all = append(all, itemOf(fmt.Sprintf("%s-%d", word, i), fmt.Sprintf("0.%d", i), i, 0, 1,
+			fmt.Sprintf(`,"subtype":"%s-%d","packing":"%s-%d"`, word, i, word, i), i, 1))
+	}
+	input := lines(append(all, endDone)...)
+	heap := func() uint64 {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	before := heap()
+	tree := readTree(t, input)
+	if after := heap(); after > before+uint64(len(input))*5/4 {
+		t.Errorf("the tree of a stream of %d bytes needs %d", len(input), after-before)
+	}
+	if last := tree.Items[many]; last.Type != fmt.Sprintf("%s-%d", word, many-1) {
+		t.Errorf("the last type is %.99q", last.Type)
+	}
+	runtime.KeepAlive(input)
+}
+
+// What an unknown type costs must not grow with the items in it, nor with the changes that it makes unclear.
+func TestUnknownTypeAroundMany(t *testing.T) {
+	const many = 200_000
+	sized := func(s string) string { return strings.ReplaceAll(s, ":1000", fmt.Sprint(":", many)) }
+	root := strings.Replace(sized(rootItem), `"image"`, `"`+strings.Repeat("a", maxLine-1000)+`"`, 1)
+	all := make([]string, 0, many+3)
+	all = append(all, sized(startOf("tree", "")), root)
+	for i := range many - 1 {
+		all = append(all, item(fmt.Sprintf("0.%d", i), i, 0, 1, "", i, 1))
+	}
+	last := itemOf("kind-of-file", fmt.Sprintf("0.%d", many-1), many-1, 0, 1, `,"number":1`, many-1, 1)
+	tree := readTree(t, lines(append(all, last, endDone)...))
+	list, o := sized(changesOf(changeOf("keep", aFileItem, ""))), Options{Image: &tree.Image, Tree: tree}
+	begin := time.Now()
+	want(t, "a list", list, o, "n", "doesn't know")
+	if took := time.Since(begin); took > time.Second {
+		t.Error("looking through the tree once took", took)
+	}
+	once := tree.picks
+	want(t, "more lists", list+list, o, "nn", "doesn't know")
+	if tree.picks != once {
+		t.Error("each list looks through the tree")
+	}
 }

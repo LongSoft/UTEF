@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdio>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,11 @@ void index_vector() {
     some.reserve(8);  // So the memory is there, and only the check of the index can object
     some.push_back(1);
     volatile int got = some[hidden(1)];
+    static_cast<void>(got);
+}
+void index_deque() {
+    const std::deque<int> some(3, 1);
+    volatile int got = some[hidden(3)];
     static_cast<void>(got);
 }
 void index_string() {
@@ -120,6 +126,7 @@ void test_hardening() {
 #ifndef _WIN32
     CHECK(!is_stopped(do_nothing_wrong));
     CHECK(is_stopped(index_vector));
+    CHECK(is_stopped(index_deque));
     CHECK(is_stopped(index_string));
     CHECK(is_stopped(index_array));
     // In C++11 the library of GCC doesn't check the index into a constant array

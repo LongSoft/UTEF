@@ -69,7 +69,7 @@ uint32_t utef_find_inner(const utef_tree *U_NONNULL tree, uint32_t space, utef_r
     return UTEF_NONE;
 }
 
-uint32_t utef_tree_find(const utef_tree *U_NONNULL tree, const utef_pointer *U_NONNULL pointer)
+uint32_t utef_tree_find_type(const utef_tree *U_NONNULL tree, const utef_pointer *U_NONNULL pointer, uint32_t type)
 {
     uint32_t space = UTEF_NONE, item, i;
     utef_walk walk;
@@ -83,11 +83,17 @@ uint32_t utef_tree_find(const utef_tree *U_NONNULL tree, const utef_pointer *U_N
     utef_walk_start(&walk, tree, space, pointer->place[i]);
     while ((item = utef_walk_next(&walk)) != UTEF_NONE) {
         const utef_node *node = &tree->nodes[item];
-        if (node->type == pointer->type && utef_node_is_at(node, pointer->place[i]) &&
+        if (node->type == type && utef_node_is_at(node, pointer->place[i]) &&
             (!pointer->has_guid || (node->has_guid && memcmp(node->guid, pointer->guid, UTEF_GUID_SIZE) == 0)))
             return item;
     }
     return UTEF_NONE;
+}
+
+uint32_t utef_tree_find(const utef_tree *U_NONNULL tree, const utef_pointer *U_NONNULL pointer)
+{
+    const uint32_t type = utef_tree_name(tree, &utef_types, pointer->type);
+    return type == UTEF_NO_NAME ? UTEF_NONE : utef_tree_find_type(tree, pointer, type);
 }
 
 /* The smallest item around a range. Of several the last one, as the walk follows the order of the paths */

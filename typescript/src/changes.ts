@@ -10,7 +10,7 @@ import { ACTIONS, PARTS, POSITIONS, REGIONS } from './names.ts';
 import { fileSize, pointer } from './objects.ts';
 import type { Pointer } from './objects.ts';
 import { refuse, show } from './refusal.ts';
-import { choose, fileGroup, microcodeGroup, regionGroup, sectionGroup, volumeGroup } from './search.ts';
+import { choose, fileGroup, microcodeGroup, regionGroup, sectionGroup, sections, volumeGroup } from './search.ts';
 import { may, need, Shape } from './shape.ts';
 
 const MOST_PATCHES = 4096;
@@ -156,7 +156,7 @@ function checkFields(change: Change): void {
   if (file === undefined && (change.sha256 !== undefined || change.size !== undefined)) {
     refuse('"sha256" and "size" can only be there with "file"');
   }
-  if (action === 'patch' && !('pointer' in item ? item.pointer.type === 'section' : item.isSection)) {
+  if (action === 'patch' && !('pointer' in item ? sections.has(item.pointer.type) : item.isSection)) {
     refuse('only a section can be patched');
   }
   for (const { find, offset } of change.patches ?? []) {

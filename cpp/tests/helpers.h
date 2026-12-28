@@ -61,6 +61,7 @@ void test_hardening();
 void test_held();
 void test_json();
 void test_limits();
+void test_new_names();
 void test_outcome();
 void test_places();
 void test_run();

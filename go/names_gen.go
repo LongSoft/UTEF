@@ -29,6 +29,71 @@ var namesEndExit = names(
 	"nothing-to-change", "no-memory", "ended-otherwise",
 )
 
+var namesFirstType = names(
+	"capsule", "image", "region", "padding", "volume", "file", "section", "free-space",
+	"vss-store", "vss2-store", "ftw-store", "fdc-store", "sysf-store", "evsa-store",
+	"phoenix-flash-map-store", "insyde-flash-device-map-store", "dell-dvar-store",
+	"cmdb-store", "nvar-guid-store", "nvar-entry", "vss-entry", "sysf-entry", "evsa-entry",
+	"phoenix-flash-map-entry", "insyde-flash-device-map-entry", "dell-dvar-entry",
+	"intel-microcode", "slic-data", "ifwi-header", "ifwi-partition", "fpt-store", "fpt-entry",
+	"fpt-partition", "bpdt-store", "bpdt-entry", "bpdt-partition", "cpd-store", "cpd-entry",
+	"cpd-partition", "cpd-extension", "cpd-extension-entry", "startup-ap-data-entry",
+	"directory-table", "directory-table-entry", "amd-microcode", "directory-region",
+	"psp-file", "acpi-table", "flash-descriptor", "executable-image", "me-partition",
+	"intel-acm", "boot-guard-key-manifest", "controller-firmware", "pfr-block", "option-rom",
+	"video-bios-table", "picture", "boot-policy-element", "me-module", "me-manifest-entry",
+	"pfr-block-entry", "controller-directory", "controller-directory-entry",
+	"controller-manifest", "controller-range-list", "controller-bios-version",
+	"bios-info-table", "bios-info-entry", "embedded-controller-firmware", "super-io-firmware",
+	"keyboard-controller-firmware", "usb-controller-firmware", "usbc-controller-firmware",
+	"chipset-firmware", "ami-rom-layout", "ami-rom-layout-entry", "hp-volume-block",
+	"insyde-stored-file", "insyde-software-list", "insyde-version-table", "insyde-dmi-store",
+	"insyde-dmi-entry", "phoenix-flash-directory", "phoenix-flash-directory-entry",
+	"phoenix-variable-store", "phoenix-variable-entry", "phoenix-block-directory",
+	"nsdb-store", "nsdb-entry", "fsp-manifest", "asus-backup-store", "dell-hash-table",
+	"dell-hash-table-entry", "dell-ecc-table", "dell-record-table", "dell-sist-block",
+	"fujitsu-packed-data", "hp-boot-block", "hp-signature-page", "hp-copy-table",
+	"hp-flash-log", "hp-version-block", "hp-range-table", "hp-range-table-entry",
+	"hp-rom-layout", "hp-rom-layout-entry", "lenv-store", "lenv-entry", "lenovo-flash-map",
+	"lenovo-flash-map-entry", "lenovo-area-table", "lenovo-area-table-entry", "lenovo-area",
+	"lenovo-vpd", "sony-picture", "ami-microcode-table", "boot-guard-boot-policy",
+	"intel-fit", "intel-fit-entry", "platform-boot-policy", "fasr-manifest", "pcd-database",
+	"fsp-info-header", "image-descriptor", "fmp-payload", "phoenix-cmos-map",
+	"phoenix-cmos-variable", "ami-firmware-id", "bios-id", "default-settings",
+	"surface-region-list", "surface-region-list-entry", "power-unit-firmware",
+	"imd-directory", "imd-record", "absolute-agent", "smbios-table", "smbios-structure",
+	"ami-dmi-store", "ami-dmi-entry", "dell-wlan-firmware", "aptio-capsule-header",
+	"fsp-settings", "ppam-module", "ppam-manifest", "ami-sign-on", "dell-component",
+	"volume-template", "coreboot-flash-map", "coreboot-flash-map-area", "cbfs-file-system",
+	"cbfs-file", "cbfs-payload-segment", "coreboot-archive", "coreboot-archive-file", "sound",
+	"dell-volume-hash-table", "dell-volume-hash-table-entry", "hp-hash-table",
+	"hp-hash-table-entry", "ami-hashed-rom-layout", "ami-hashed-rom-layout-entry",
+	"lenovo-tcpa-block", "lenovo-tcpa-record", "bios-guard-script", "hp-hash-table-signature",
+	"cse-file-system", "cse-file", "vboot-block", "vboot-gbb", "qualcomm-image",
+	"elf-headers", "elf-segment", "qualcomm-hash-segment", "cpd-version", "secure-boot-keys",
+	"signature-list", "certificate", "public-key", "apcb-block", "apcb-group", "apcb-entry",
+	"fujitsu-flash-map", "fujitsu-flash-map-entry", "lenovo-tpm-firmware", "dstr-page",
+	"var2-store", "var2-entry", "picture-list", "hp-volume-signature", "gpnv-store",
+	"gpnv-block", "hp-boot-copy-mark", "ami-boot-guard-settings", "thunderbolt-firmware",
+)
+
+var namesFirstTypeWithSubtype = names(
+	"capsule", "image", "region", "padding", "volume", "file", "section", "nvar-entry",
+	"vss-entry", "sysf-entry", "evsa-entry", "phoenix-flash-map-entry", "dell-dvar-entry",
+	"slic-data", "ifwi-header", "ifwi-partition", "fpt-store", "fpt-entry", "fpt-partition",
+	"cpd-partition", "startup-ap-data-entry", "directory-table", "directory-table-entry",
+	"directory-region", "psp-file", "acpi-table", "flash-descriptor", "executable-image",
+	"me-partition", "intel-acm", "controller-firmware", "pfr-block", "picture", "me-module",
+	"me-manifest-entry", "pfr-block-entry", "controller-directory",
+	"controller-directory-entry", "controller-manifest", "controller-range-list",
+	"controller-bios-version", "bios-info-entry", "embedded-controller-firmware",
+	"super-io-firmware", "keyboard-controller-firmware", "usb-controller-firmware",
+	"usbc-controller-firmware", "chipset-firmware", "ami-rom-layout-entry", "hp-boot-block",
+	"fsp-info-header", "power-unit-firmware", "ami-dmi-store", "fsp-settings",
+	"ppam-manifest", "cbfs-file", "cbfs-payload-segment", "ami-hashed-rom-layout-entry",
+	"var2-entry", "ami-boot-guard-settings", "thunderbolt-firmware",
+)
+
 var namesHandlerHow = names(
 	"guid", "any", "software", "sleep", "io-trap", "timer", "gpi", "power-button",
 	"standby-button", "usb",
@@ -222,7 +287,7 @@ var itemTypes = map[string]*itemType{
 	"executable-image": {name: "executable-image", subtypes: names("pe32", "te", "unknown")},
 	"fasr-manifest":    {name: "fasr-manifest"},
 	"fdc-store":        {name: "fdc-store"},
-	"file": {name: "file", numbered: true, hasGUID: true, subtypes: names(
+	"file": {name: "file", isFile: true, subtypes: names(
 		"raw", "freeform", "sec-core", "pei-core", "dxe-core", "pei-module", "dxe-driver",
 		"combined-pei-dxe", "application", "smm-module", "volume-image", "combined-smm-dxe",
 		"smm-core", "mm-standalone-module", "mm-standalone-core", "phoenix-flash-code", "pad",
@@ -370,7 +435,7 @@ var itemTypes = map[string]*itemType{
 		"dev-exp2", "ie", "tgbe1", "tgbe2", "reserved1", "reserved2", "ptt", "osse", "padding",
 		"ese", "imd", "psp-l1", "psp-l2", "bios-l1", "bios-l2", "unknown",
 	)},
-	"section": {name: "section", numbered: true, hasGUID: true, subtypes: names(
+	"section": {name: "section", isSection: true, subtypes: names(
 		"compressed", "guid-defined", "disposable", "pe32", "pic", "te", "dxe-depex", "version",
 		"ui", "16-bit", "volume-image", "freeform-guid", "raw", "pei-depex", "mm-depex",
 		"insyde-postcode", "phoenix-postcode", "phoenix-pe32", "phoenix-code-reference",
@@ -417,7 +482,7 @@ var itemTypes = map[string]*itemType{
 	"vboot-block":      {name: "vboot-block"},
 	"vboot-gbb":        {name: "vboot-gbb"},
 	"video-bios-table": {name: "video-bios-table"},
-	"volume": {name: "volume", hasGUID: true, subtypes: names(
+	"volume": {name: "volume", isVolume: true, subtypes: names(
 		"unknown", "ffs2", "ffs3", "nvram", "apple-microcode", "phoenix",
 	)},
 	"volume-template": {name: "volume-template"},

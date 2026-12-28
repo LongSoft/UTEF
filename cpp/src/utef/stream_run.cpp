@@ -17,7 +17,7 @@ constexpr Rule CALL[] = {
     {Key::Kind, Form::Name, NEEDED, List::Kind},
     {Key::Module, Form::Count, NEEDED},
     {Key::What, Form::Name, NEEDED, List::What},
-    {Key::Ending, Form::Name, NEEDED, List::Ending},
+    {Key::Ending, Form::OpenName, NEEDED, List::Ending},
     {Key::Guid, Form::Guid, OPTIONAL},
     {Key::Number, Form::Number, OPTIONAL},
     {Key::Status, Form::Address, OPTIONAL},
@@ -45,7 +45,7 @@ constexpr Rule VARIABLE[] = {
 constexpr Rule HANDLER[] = {
     {Key::Kind, Form::Name, NEEDED, List::Kind},
     {Key::Module, Form::Count, NEEDED},
-    {Key::How, Form::Name, NEEDED, List::How},
+    {Key::How, Form::OpenName, NEEDED, List::How},
     {Key::Function, Form::Address, NEEDED},
     {Key::Guid, Form::Guid, OPTIONAL},
     {Key::Number, Form::Number, OPTIONAL}

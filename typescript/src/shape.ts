@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import type { Form } from './forms.ts';
 import type { JsonObject, JsonValue } from './json.ts';
+import { Known } from './known.ts';
 import { Refusal, refuse, show } from './refusal.ts';
 
 interface Needed<T> {
@@ -30,20 +31,22 @@ export type Values<F extends Fields> = {
 export class Shape<F extends Fields> {
   private readonly fields: ReadonlyMap<string, Fields[string]>;
   private readonly needed: readonly string[];
-  private readonly refused: ReadonlySet<string>;
+  private readonly refused: Known;
+  private readonly longest: number;
 
   /** "Refused" are names that are never skipped, although the object doesn't have such fields */
-  constructor(fields: F, refused: Iterable<string> = []) {
+  constructor(fields: F, refused: readonly string[] = []) {
     const entries = Object.entries(fields);
     this.fields = new Map(entries);
     this.needed = entries.filter(([, field]) => field.isNeeded).map(([name]) => name);
-    this.refused = new Set(refused);
+    this.refused = new Known(refused);
+    this.longest = Math.max(...entries.map(([name]) => name.length));
   }
 
   read(object: JsonObject, strict: boolean): Values<F> {
     const values: Record<string, unknown> = {}; // Only names of this shape get into it
     for (const [name, value] of object) {
-      const field = this.fields.get(name);
+      const field = name.length > this.longest ? undefined : this.fields.get(name);
       if (field !== undefined) {
         try {
           values[name] = field.form(value, strict);

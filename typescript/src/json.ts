@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // The token rules of the format. JSON.parse can't be used: it keeps the last of two equal fields, takes 1e2 and half a
 // surrogate pair, and has no limit for the depth.
+import { hashIfLonger } from './known.ts';
 import { refuse, show } from './refusal.ts';
 
 /** Objects are maps, so that a field named __proto__ or constructor is like any other */
@@ -9,6 +10,7 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObj
 
 export const LARGEST_NUMBER = Number.MAX_SAFE_INTEGER; // 2^53 - 1
 export const DEEPEST_NESTING = 64;
+const LONGEST_KEY = 1024;
 
 const QUOTE = 0x22;
 const COMMA = 0x2c;
@@ -25,6 +27,66 @@ const CLOSE_OBJECT = 0x7d;
 const ESCAPES = new Map([
   ['"', '"'], ['\\', '\\'], ['/', '/'], ['b', '\b'], ['f', '\f'], ['n', '\n'], ['r', '\r'], ['t', '\t'],
 ]);
+
+/** An object with long names. From outside it is a map like any other, but it has the hashes of these names as keys */
+class LongNamed extends Map<string, JsonValue> {
+  /** The long names, by their hashes */
+  private readonly names = new Map<string, string>();
+
+  constructor(before: JsonObject) {
+    super();
+    before.forEach((value, name) => this.set(name, value));
+  }
+
+  override get(name: string): JsonValue | undefined {
+    return super.get(hashIfLonger(name, LONGEST_KEY));
+  }
+
+  override has(name: string): boolean {
+    return super.has(hashIfLonger(name, LONGEST_KEY));
+  }
+
+  override set(name: string, value: JsonValue): this {
+    const key = hashIfLonger(name, LONGEST_KEY);
+    if (name.length > LONGEST_KEY) {
+      this.names.set(key, name);
+    }
+    return super.set(key, value);
+  }
+
+  override delete(name: string): boolean {
+    const key = hashIfLonger(name, LONGEST_KEY);
+    this.names.delete(key);
+    return super.delete(key);
+  }
+
+  override clear(): void {
+    this.names.clear();
+    super.clear();
+  }
+
+  override *keys(): MapIterator<string> {
+    for (const key of super.keys()) {
+      yield this.names.get(key) ?? key;
+    }
+  }
+
+  override *entries(): MapIterator<[string, JsonValue]> {
+    for (const [key, value] of super.entries()) {
+      yield [this.names.get(key) ?? key, value];
+    }
+  }
+
+  override [Symbol.iterator](): MapIterator<[string, JsonValue]> {
+    return this.entries();
+  }
+
+  override forEach(each: (value: JsonValue, name: string, object: JsonObject) => void, that?: unknown): void {
+    for (const [name, value] of this) {
+      each.call(that, value, name, this);
+    }
+  }
+}
 
 // Without ignoreBOM the decoder would drop a byte order mark, and with it a fault
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -105,7 +167,7 @@ class Parser {
 
   private object(depth: number): JsonObject {
     this.enter(depth);
-    const object: JsonObject = new Map();
+    let object: JsonObject = new Map();
     if (this.next() === CLOSE_OBJECT) {
       this.at++;
       return object;
@@ -115,14 +177,18 @@ class Parser {
         this.unexpected('the name of a field');
       }
       const name = this.string();
-      if (object.has(name)) {
-        refuse(`the field ${show(name)} is there twice`);
-      }
       if (this.next() !== COLON) {
         this.unexpected('a colon');
       }
       this.at++;
+      if (name.length > LONGEST_KEY && !(object instanceof LongNamed)) {
+        object = new LongNamed(object);
+      }
+      const { size } = object;
       object.set(name, this.value(depth));
+      if (object.size === size) {
+        refuse(`the field ${show(name)} is there twice`);
+      }
       if (this.closes(CLOSE_OBJECT)) {
         return object;
       }

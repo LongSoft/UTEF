@@ -44,7 +44,19 @@ func TestExamples(t *testing.T) {
 		t.Error("the message of the run is about something else")
 	}
 	newer, _ := read("newer.utef")
-	if item := newer.Tree.Items[4-1]; len(newer.Tree.Items) != 17 || item.Packing != "unknown" {
-		t.Error("the packed section has the packing", item.Packing)
+	var unknown []string
+	for _, item := range newer.Tree.Items {
+		if !item.IsTypeKnown() {
+			unknown = append(unknown, item.Type)
+		}
+		if !item.IsSubtypeKnown() {
+			unknown = append(unknown, item.Subtype)
+		}
+		if !item.IsPackingKnown() {
+			unknown = append(unknown, item.Packing)
+		}
+	}
+	if got := strings.Join(unknown, " "); got != "lzma-9 kind-of-free-space kind-of-space kind-of-data" {
+		t.Error("the unknown names of newer.utef are", got)
 	}
 }

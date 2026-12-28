@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 #include "tree.h"
 
-#include "names.h"
-
 utef_tree *U_NULLABLE utef_tree_new(const utef_allocator *U_NONNULL allocator, const utef_file_id *U_NONNULL image)
 {
     const utef_block block = utef_memory_new(allocator, sizeof(utef_tree));
@@ -24,6 +22,7 @@ void utef_tree_free(utef_tree *U_NULLABLE tree)
     utef_memory_free(&allocator, tree->nodes);
     utef_memory_free(&allocator, tree->slots);
     utef_memory_free(&allocator, tree->rests);
+    utef_unknown_free(&tree->unknown, &allocator);
     utef_memory_free(&allocator, tree->entries);
     utef_memory_free(&allocator, tree->order);
     utef_memory_free(&allocator, tree->selected);
@@ -90,6 +89,30 @@ utef_result utef_tree_add_rest(utef_tree *U_NONNULL tree, const utef_rest *U_NON
     return FINE;
 }
 
+uint32_t utef_tree_name(const utef_tree *U_NONNULL tree, const utef_names *U_NONNULL known, utef_text name)
+{
+    uint32_t number = utef_names_find(known, name);
+    if (number == UTEF_NO_NAME) {
+        number = utef_unknown_find(&tree->unknown, name);
+        if (number != UTEF_NONE)
+            number |= IS_UNKNOWN;
+    }
+    return number;
+}
+
+utef_result utef_tree_keep_name(utef_tree *U_NONNULL tree, const utef_names *U_NONNULL known, utef_text name,
+                                uint32_t *U_NONNULL number)
+{
+    uint32_t added = 0;
+    *number = utef_names_find(known, name);
+    if (*number != UTEF_NO_NAME)
+        return FINE;
+    if (utef_unknown_add(&tree->unknown, &tree->allocator, name, &added) != FINE)
+        return NO_MEMORY;
+    *number = added | IS_UNKNOWN;
+    return FINE;
+}
+
 /* What a caller asks for */
 
 utef_file_id utef_tree_image(const utef_tree *U_NONNULL tree)
@@ -102,27 +125,33 @@ uint32_t utef_tree_count(const utef_tree *U_NONNULL tree)
     return tree->count;
 }
 
+static const char *U_NONNULL words_of(const utef_tree *U_NONNULL tree, const utef_names *U_NONNULL known,
+                                      uint32_t number)
+{
+    return number < known->count ? known->names[number] : utef_unknown_words(&tree->unknown, number & ~IS_UNKNOWN);
+}
+
 utef_item utef_tree_item(const utef_tree *U_NONNULL tree, uint32_t item)
 {
     const utef_node *node = &tree->nodes[item < tree->count ? item : 0];
     const utef_type *type = utef_type_with(node->type);
     utef_item found;
     memset(&found, 0, sizeof found);
-    found.type = utef_types.names[node->type];
-    if (type->subtypes.count != 0) {
-        if (node->subtype < type->subtypes.count)
-            found.subtype = type->subtypes.names[node->subtype];
-        else
-            found.subtype = "unknown";
-    }
-    if (node->has_packing)
-        found.packing = utef_packings.names[node->packing < utef_packings.count ? node->packing : PACKING_UNKNOWN];
+    found.type = words_of(tree, &utef_types, node->type);
+    found.is_type_known = node->type < utef_types.count;
+    if (node->subtype != UTEF_NO_NAME)
+        found.subtype = words_of(tree, &type->subtypes, node->subtype);
+    found.is_subtype_known = node->subtype < type->subtypes.count;
+    if (node->packing != UTEF_NO_NAME)
+        found.packing = words_of(tree, &utef_packings, node->packing);
+    found.is_packing_known = node->packing < utef_packings.count;
     found.parent = node->parent;
     found.row = node->row;
     found.child_count = node->child_count;
-    found.number = type->has & HAS_NUMBER ? node->number : -1;
+    found.number = node->has_number ? node->number : -1;
     found.has_guid = node->has_guid;
     memcpy(found.guid, node->guid, sizeof found.guid);
+    found.has_microcode = node->has_microcode;
     found.has_inner = node->has_inner;
     found.is_rest = node->is_rest;
     found.at = node->at;
@@ -163,9 +192,4 @@ size_t utef_tree_path(const utef_tree *U_NONNULL tree, uint32_t item,
     size = UTEF_PATH_SIZE - 1 - from;
     memmove(path, path + from, size + 1);
     return size;
-}
-
-uint32_t utef_type_number(utef_text name)
-{
-    return utef_names_find(&utef_types, name);
 }

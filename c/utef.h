@@ -99,15 +99,21 @@ utef_text utef_json_name(const utef_json *U_NONNULL json, uint32_t value); /* Of
 
 typedef struct utef_tree utef_tree;
 
+/* The names are as the stream has them, and good as long as the tree. New ones come with new firmware, so each can be
+   one that this version of the library doesn't know */
 typedef struct utef_item {
     const char *U_NONNULL type;
-    const char *U_NULLABLE subtype; /* Null if the type has none, and "unknown" for a name that is not known */
+    const char *U_NULLABLE subtype; /* Null if it has none */
     const char *U_NULLABLE packing; /* The same */
+    int is_type_known;
+    int is_subtype_known; /* As a subtype of this type */
+    int is_packing_known;
     uint32_t parent;                /* UTEF_NONE for the root */
     uint32_t row;
     uint32_t child_count;
-    int number; /* Of a file or section, otherwise -1 */
+    int number; /* In the header of a file or section, or -1 if it has none */
     int has_guid;
+    int has_microcode;
     uint8_t guid[UTEF_GUID_SIZE]; /* In the order in which its text has the digits */
     int has_inner;
     int is_rest;       /* Its bytes go on with those of another item */
@@ -116,20 +122,18 @@ typedef struct utef_item {
     uint64_t body;
     uint64_t tail;
     uint64_t alignment;
-    uint64_t microcode; /* 0 if the type has none */
+    uint64_t microcode; /* The CPU ID, if it has one */
     utef_range inner;
 } utef_item;
 
-/* What a line points to an item with. The number of a type is only good for this version of the library */
+/* What a line points to an item with. The type is only borrowed, and can be one that is not known */
 typedef struct utef_pointer {
     utef_range place[UTEF_MOST_RANGES];
     uint32_t range_count;
-    uint32_t type;
+    utef_text type;
     int has_guid;
     uint8_t guid[UTEF_GUID_SIZE];
 } utef_pointer;
-
-uint32_t utef_type_number(utef_text name); /* UTEF_NONE if there is no such type */
 
 utef_file_id utef_tree_image(const utef_tree *U_NONNULL tree);
 uint32_t utef_tree_count(const utef_tree *U_NONNULL tree);

@@ -53,6 +53,8 @@ View<char> fault_of_file_name(View<char> name) noexcept;
 const std::size_t NO_NAME = static_cast<std::size_t>(-1);
 // The place of a name in a list, or NO_NAME
 std::size_t find_name(NameList names, View<char> name) noexcept;
+// The type with this name, or UNKNOWN_TYPE
+Type type_of(View<char> name) noexcept;
 
 // A piece of a stream for a message to people: short, and without anything that a terminal could act on
 std::string shown(View<char> text);

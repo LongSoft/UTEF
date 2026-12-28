@@ -66,8 +66,8 @@ target_compile_options(utef-check PRIVATE ${UTEF_WARNINGS})
 
 set(UTEF_TEST_SOURCES
     tests/helpers.cpp tests/main.cpp tests/test_changes.cpp tests/test_forms.cpp tests/test_hardening.cpp
-    tests/test_held.cpp tests/test_json.cpp tests/test_limits.cpp tests/test_outcome.cpp tests/test_places.cpp
-    tests/test_run.cpp tests/test_split_items.cpp tests/test_streams.cpp tests/test_tree.cpp)
+    tests/test_held.cpp tests/test_json.cpp tests/test_limits.cpp tests/test_new_names.cpp tests/test_outcome.cpp
+    tests/test_places.cpp tests/test_run.cpp tests/test_split_items.cpp tests/test_streams.cpp tests/test_tree.cpp)
 
 if(UTEF_TESTS)
     enable_testing()
@@ -75,17 +75,28 @@ if(UTEF_TESTS)
     target_link_libraries(utef-tests PRIVATE utef)
     target_compile_options(utef-tests PRIVATE ${UTEF_WARNINGS})
     add_test(NAME units COMMAND utef-tests)
+    set(UTEF_ALL_TESTS units)
 
-    find_program(UTEF_PYTHON NAMES python3 python)
+    find_program(UTEF_PYTHON NAMES python3 python py)
     if(UTEF_PYTHON)
         add_test(NAME names-fit-the-schema
                  COMMAND ${UTEF_PYTHON} -I ${CMAKE_CURRENT_SOURCE_DIR}/scripts/make_names.py --check)
+        add_test(NAME names-of-a-later-schema
+                 COMMAND ${UTEF_PYTHON} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_make_names.py)
+        list(APPEND UTEF_ALL_TESTS names-fit-the-schema names-of-a-later-schema)
         # tests/run.py starts the program in cpp/build, so it says nothing about a build elsewhere
         if(CMAKE_CURRENT_BINARY_DIR STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/build")
             add_test(NAME examples COMMAND ${UTEF_PYTHON} -I ${CMAKE_CURRENT_SOURCE_DIR}/../tests/run.py cpp)
+            list(APPEND UTEF_ALL_TESTS examples)
         endif()
     else()
         message(WARNING "No Python, so no test compares the names with the schema")
+    endif()
+
+    # GCC's sanitizer gets far too slow if it also looks for the use of a variable whose function has returned
+    if(UTEF_SANITIZE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        set_tests_properties(${UTEF_ALL_TESTS} PROPERTIES
+                             ENVIRONMENT "ASAN_OPTIONS=detect_stack_use_after_return=0")
     endif()
 endif()
 

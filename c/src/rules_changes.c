@@ -116,6 +116,9 @@ static utef_result look_for_target(utef_reader *U_NONNULL r, const utef_tree *U_
         found = utef_tree_find(tree, &pointer);
         return found == UTEF_NONE ? utef_refuse(r, "no item fits the change") : utef_add_found(r, found);
     }
+    if (tree->is_unclear)
+        return utef_refuse(r, "only a place is clear in this tree, as it has an item of an unknown type that could be "
+                              "a file, a section, a volume or microcode");
     run = utef_tree_select(tree, key_of(r, item));
     if (word != 0) {
         utef_read_which(utef_text_at(r, word), &which);
@@ -143,7 +146,7 @@ utef_result utef_rules_change(utef_reader *U_NONNULL r)
     if (result != FINE)
         return result;
     if (what == DO_PATCH && utef_json_field(json, item, "number") == 0 &&
-        utef_name_at(r, utef_json_field(json, item, "type"), &utef_types) != TYPE_SECTION)
+        utef_type_with(utef_name_at(r, utef_json_field(json, item, "type"), &utef_types))->is != IS_SECTION)
         return utef_refuse(r, "a patch is only for a section");
     if (!r->stream.looks || tree == NULL)
         return FINE;

@@ -2,7 +2,10 @@
 
 package utef
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Range is a part of the image, of an inner or of the data file.
 type Range struct {
@@ -41,12 +44,21 @@ func (v *Value) Pointer() Pointer {
 
 var pointingFields = []field{
 	{"place", always, aPlace},
-	{"type", always, str(isType, "type of an item")},
+	{"type", always, pointedType},
 	{"guid", maybe, guid},
 	{"path", maybe, path},
 }
 
-func isType(name string) bool { return itemTypes[name] != nil }
+// pointedType takes a type that this reader doesn't know everywhere but in changes.
+func pointedType(s *stream, v *Value) error {
+	if err := fixedName(s, v); err != nil {
+		return err
+	}
+	if s.isChanges() && typeNamed(v.text) == unknownType {
+		return fmt.Errorf("the type %s is unknown, and nothing unknown is allowed in changes", show(v.text))
+	}
+	return nil
+}
 
 // pointing is the form of an object that points to an item. In a tree its lines are looked for anyway, so only the
 // other contents need the bound of the image here.

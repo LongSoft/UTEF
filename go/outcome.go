@@ -40,15 +40,15 @@ var outcomeKinds = map[string]lineRule{
 		{"items", always, listOf(pointing, anyCount)},
 	}, nil},
 	"refusal": {[]field{
-		{"reason", always, oneOf(namesRefusalReason)},
-		{"error", maybe, oneOf(namesRefusalError)},
+		{"reason", always, fixedName},
+		{"error", maybe, errorOfRefusal},
 		{"missing", maybe, count},
 		{"tried", maybe, besides},
 		{"in_the_way", maybe, besides},
 		{"ways_out", maybe, text},
 	}, (*stream).refusal},
 	"question": {[]field{
-		{"risk", always, oneOf(namesQuestionRisk)},
+		{"risk", always, fixedName},
 		{"text", always, text},
 		{"allowed", always, boolean},
 		{"items", maybe, listOf(besides, anyCount)},
@@ -58,7 +58,7 @@ var outcomeKinds = map[string]lineRule{
 		{"item", maybe, pointing},
 	}, nil},
 	"log": {[]field{
-		{"result", always, oneOf(namesLogResult)},
+		{"result", always, fixedName},
 		{"text", always, text},
 		{"item", maybe, pointing},
 		{"causes", maybe, listOf(pointing, anyCount)},
@@ -74,6 +74,14 @@ func lineOfList(s *stream, v *Value) error {
 		return errors.New("it is about a line of a list, and start names no list")
 	}
 	return fromOne(s, v)
+}
+
+// errorOfRefusal takes new names, but not the one that drafts of the format had for needs-newer-version.
+func errorOfRefusal(s *stream, v *Value) error {
+	if v.text == "needs-version3" {
+		return errors.New("only drafts of the format had this name")
+	}
+	return fixedName(s, v)
 }
 
 func (s *stream) refusal(v *Value) error {
