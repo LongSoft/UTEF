@@ -32,6 +32,7 @@ struct Joined {
 
 /// The rest of a split item. The item it continues can come behind it, so it is looked for at the end.
 struct Rest {
+    item: u32,
     body: u64,
     continues: Pointer,
     line: u64,
@@ -184,7 +185,7 @@ impl<'a> Builder<'a> {
             }
         }
         if let Some(continues) = continues {
-            self.rests.push(Rest { body: extent.body, continues, line: line_number });
+            self.rests.push(Rest { item: position, body: extent.body, continues, line: line_number });
         }
         self.around.push(around);
         self.trail.push((row, position));
@@ -334,6 +335,10 @@ impl<'a> Builder<'a> {
 
     fn join(&mut self, rest: &Rest) -> Result<(), String> {
         let position = self.tree.find(&rest.continues).ok_or("no item fits what it continues")?;
+        let type_of = |position| self.tree.item(position).map(|item| item.item_type);
+        if type_of(position) != type_of(rest.item) {
+            return Err("it has another type than the item that it continues".to_string());
+        }
         // An item at the same place can have an inner, so that the space alone doesn't tell whose it is
         let of = self.tree.item(position).and_then(|item| self.tree.space_of(item));
         let joined = of.and_then(|space| self.joined_by_space.get(&space)).and_then(|i| self.joined.get_mut(*i));

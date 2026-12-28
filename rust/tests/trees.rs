@@ -159,6 +159,8 @@ fn joined_data_has_one_rest() {
         assert!(tree(&with(joined(), 2, continues, &other)).starts_with('-'), "{other}");
     }
     refuses(&with(joined(), 0, ",\"inner\"", r#","packing":"chunks","inner""#), "image_ranges is not allowed");
+    let own_type = r#""type":"padding","subtype":"data""#;
+    refuses(&with(joined(), 2, own_type, r#""type":"free-space""#), "another type");
 }
 
 #[test]
