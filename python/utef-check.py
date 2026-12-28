@@ -58,6 +58,8 @@ def main():
     parser.add_argument('--no-image', action='store_true')
     parser.add_argument('--many', action='store_true')
     options = parser.parse_args()
+    if options.no_image and options.image:
+        parser.error('--no-image and --image contradict each other')
     try:
         reader = held(options)
         if not options.many:
