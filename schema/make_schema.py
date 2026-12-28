@@ -114,7 +114,8 @@ def with_(*fields):
     return {'required': list(fields)}
 
 
-ITEM_OF_OUTCOME = dict({'type': 'object', 'properties': {'item': REF('item'), 'text': TEXT}, 'minProperties': 1}, **OWN)
+ITEM_OF_OUTCOME = dict({'type': 'object', 'properties': {'item': REF('item'), 'text': TEXT},
+                        'anyOf': [with_('item'), with_('text')]}, **OWN)
 
 
 def item_rules():
@@ -185,7 +186,7 @@ kinds = {
     'variable': line('variable', {'module': COUNT, 'guid': REF('guid'), 'name': TEXT, 'change': ENUM('read', 'missing', 'written', 'deleted')},
                      {'bytes': REF('bytes-or-none')}),
     'handler': line('handler', {'module': COUNT, 'how': ENUM('guid', 'any', 'software', 'sleep', 'io-trap', 'timer', 'gpi', 'power-button', 'standby-button', 'usb'),
-                                'function': HEX}, {'guid': REF('guid'), 'number': NUMBER}, allOf=[when('how', ['guid'], with_('guid'), without('guid'))]),
+                                'function': HEX}, {'guid': REF('guid'), 'number': NUMBER}, allOf=[when('how', ['guid'], dict(with_('guid'), **without('number')), without('guid'))]),
     'access': line('access', {'module': COUNT, 'how': ENUM('read', 'write', 'run'), 'where': ENUM('buffer', 'outside'), 'address': HEX, 'size': NUMBER,
                               'from': HEX, 'times': NUMBER}),
     'code': line('code', {'value': HEX}, {'code_type': HEX, 'port': HEX}, oneOf=[with_('code_type'), with_('port')]),
