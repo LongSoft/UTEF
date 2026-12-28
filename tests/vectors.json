@@ -9,6 +9,7 @@
   "outcome.utef": {"list": "changes_done.utef", "says": [{"accepted": true, "content": "outcome"}]},
   "outcome_no_room.utef": {"list": "changes_no_room.utef", "says": [{"accepted": true, "content": "outcome"}]},
   "outcome_question.utef": {"list": "changes_question.utef", "says": [{"accepted": true, "content": "outcome"}]},
+  "packed_parent_with_children.utef": {"says": [{"accepted": true, "content": "tree", "items": 4}]},
   "run.utef": {"says": [{"accepted": true, "content": "run"}]},
   "tree.utef": {"says": [{"accepted": true, "content": "tree", "items": 17}]},
   "refused/changes_no_such_item.utef": {"tree": "tree.utef", "says": [{"accepted": false}]},

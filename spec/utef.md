@@ -1,8 +1,8 @@
-# UTEF, the UEFITool Exchange Format, version 1 — revision 29
+# UTEF, the UEFITool Exchange Format, version 1 — revision 30
 
 **Version 1.** This text is the definition of version 1; earlier drafts were never versions of the format, and
-**readers do not have to accept streams with their field names** — `version` stays
-1. No stream with the pre-release field names was ever emitted by a conforming writer, and a stream
+**readers do not have to accept streams with the earlier drafts' field names** — `version` stays 1. No stream
+with the pre-release field names was ever emitted by a conforming writer, and a stream
 that carries one **in its old position** refuses — whether or not the new name is also present: an `insert`
 change carrying `place` (now `position`), a patch object carrying `at` (now `offset`), a change item carrying
 `section` (now `number`), a `code` line carrying `type` (now `code_type`), a `hob` line carrying `type` (now
@@ -24,8 +24,8 @@ JSON object per line for everything that is said, and one binary file for all by
   stream is read against the schema of its own version, and readers retain the schemas of all versions they
   accept. A disagreement between text and schema is a bug in the format, to be fixed in both.
 - **Examples:** `examples/` has a stream of each content, all about one small image, and `examples/refused/` has
-  streams that every reader refuses. What a reader has to make of them is in [Tests](#tests). It also
-  states what the files must satisfy.
+  streams that every reader supporting their content refuses. What a reader has to make of them is in
+  [Tests](#tests). It also states what the files must satisfy.
 
 ## Streams
 
@@ -104,18 +104,19 @@ the stream.
 happened. `changes` are instructions. A program may support only some contents; which contents it supports is a
 property of the program, not a field in the stream. A reader that does not support a content refuses a stream of
 that content because of its `start` line and needs none of the content-specific rules for it. If the stream also
-breaks the rules of [Streams](#streams), the reader may name that instead. This is an unsupported-content refusal,
-not a statement that the stream is wrong or has been verified; no new `exit` value is needed for this case — a
-builder that is given a report as its list ends with `wrong-list`. Unless the program takes only one stream, it
-follows the refused stream to its `end` by the rules of [Streams](#streams) for classifying lines so that a later
-stream it supports can be taken; a program that takes only one stream may stop there. Apart from the start-line
-checks and those Streams rules, the content's line, field, fit and apply rules do not apply to that unsupported
-stream. The agreement guarantee in [Limits](#limits) is per content: it holds among readers that support the same
-content.
+breaks the rules of [Streams](#streams), the reader may name that instead; what it means for the streams behind
+it stays the same. This is an unsupported-content refusal, not a statement that the stream is wrong or has been
+verified; no new `exit` value is needed for this case — a builder that is given a report as its list ends with
+`wrong-list`. Unless the program takes only one stream, it follows the refused stream to its `end` by the rules of
+[Streams](#streams) for classifying lines so that a later stream it supports can be taken; a program that takes
+only one stream may stop there. Apart from those Streams rules, the content's line, field, fit and apply rules do
+not apply to that unsupported stream. The agreement guarantee in [Limits](#limits) is per content: it holds among
+readers that support the same content.
 
-For a content the reader supports, a line whose `kind` is not in its content's column refuses the stream. In particular a `message` never appears
-in `changes`, and a `remark` about a skipped change belongs to the `outcome` the builder writes, not to the
-`changes` stream. `problem` is allowed in every content, under the rules of Start and end.
+For a content the reader supports, a line whose `kind` is not in its content's column refuses the stream.
+In particular a `message` never appears in `changes`, and a `remark` about a skipped change belongs to the
+`outcome` the builder writes, not to the `changes` stream. `problem` is allowed in every content, under the rules
+of Start and end.
 
 ### Start and end
 
@@ -259,9 +260,9 @@ and `written` (ranges of the new image) have the object forms their tables show.
 
 ## The JSON profile
 
-A stream is strict JSON, and the strictness is part of the format, so that every reader refuses the same
-streams — except where this text marks a rule may-refuse or reader-state-dependent (listed in
-[Decisions](#decisions)).
+A stream is strict JSON, and the strictness is part of the format, so that readers supporting the same content
+refuse the same streams of that content — except where this text marks a rule may-refuse or reader-state-dependent
+(listed in [Decisions](#decisions)).
 The profile splits into **token rules**, which a real JSON lexer enforces on every token of the line including
 inside skipped and `x-` fields, and **value rules**, which are the forms of [Values](#values) and apply to known
 fields only. A scan of the raw text that does not skip string contents is not enough. A reference lexer and
@@ -300,7 +301,7 @@ Token rules:
   U+2028, U+2029) are ordinary characters inside strings and never end a line — a reader must not split lines
   with a helper that also splits at those (Python's `str.splitlines` does).
 
-Writers emit only streams that pass these rules; `tools/check.py` tests that. Because no whitespace may surround
+Writers emit only streams that pass these rules; the conformance tests check that. Because no whitespace may surround
 the object, the first byte of a UTEF stream is always `{`, which is how [Commands](#commands) tell the two list
 forms apart.
 
@@ -345,9 +346,10 @@ carries `number`, and a type that has subtypes always carries `subtype`.
   numerically, without any lookup.
 - **Items in an item** lie in its `inner`, or in its body if there is none — never in its `header` or `tail`: a
   child's whole footprint lies within `[parent.at + parent.header, parent.at + parent.header + parent.body)` when
-  the parent has no `inner`, and within the parent's `inner` range when it has one. An item with `packing` and no
-  `inner` has no children; children of an item with `packing` lie in its `inner` only. Children lie in offset
-  order and their footprints — extent plus declared `alignment` — do not overlap, and no two children begin at
+  the parent has no `inner`, and within the parent's `inner` range when it has one. Children of an item with
+  `packing` and an `inner` lie in that `inner`; children of an item with `packing` and no `inner` lie in its body
+  as it is, by the same rules as children of an item without `packing`. Children lie in offset order and their
+  footprints — extent plus declared `alignment` — do not overlap, and no two children begin at
   the same offset; the bytes no footprint covers are gaps and are allowed, with or without `alignment`. Rows
   begin at 0 and skip no row.
 - **The place of an item is computed, not declared, and its last range is exact for every item** — contiguous,
@@ -532,23 +534,22 @@ A finding of any program is such a line. It can be in every content but `changes
 ## Changes
 
 A line `change` does what a line of a list of changes does. Both forms have the same semantic outcome except
-where `changelist.md` and this text still differ until the aligning edit lands with the code — a change
+where `changelist.md` and this text still differ pending their update — a change
 that fits nothing (except a GUID patch without `which`, which is skipped with an info remark) or a count that
 doesn't match means the list changes nothing and the problem is reported; in
 UTEF a reader that holds the tree AND the image refuses the stream and says why (fit checks are made at read
 time whenever the reader holds the tree of the image the stream names — both are required, since places are
 meaningless without the right image; a reader holding only one of them accepts without fit checks, as
 [Pointing](#pointing-to-an-item) and [Decisions](#decisions) state), in a text list the builder reports a problem of
-the line and changes nothing. The rules of application are in [changelist.md](../changelist.md) and are imported
-into this text below. The two forms are aligned once the `changelist.md` aligning edit lands with the code
-(it is not in the shipped file yet); until then this text is the definition for UTEF readers. The alignment
-already agreed:
+the line and changes nothing. The rules of application are in `changelist.md` and are imported into this text
+below. Until `changelist.md` and the implementations are updated, this text is the definition for UTEF readers.
+The remaining alignment is:
 the GUID patch that fits nothing is told in a note, a `find` that matches nothing likewise, all places are
 found first and written from the first to the last, `at` finds each item that begins there, GUID `18` finds
-freeform sections too, a line feed ends a line (the shipped `changelist.md` still says "line ends of any
-  system"; the aligning edit fixes that with the code), and `O:` is in hex from behind the header. The `O:` offset base
-and radix are settled here for UTEF — the body behind the header, hex in text lists — and the aligning edit
-documents them in `changelist.md` (not in the shipped file yet).
+freeform sections too, a line feed ends a line (`changelist.md` still says "line ends of any
+  system" and is to be updated with the code), and `O:` is in hex from behind the header. The `O:` offset base
+and radix are settled here for UTEF — the body behind the header, hex in text lists — and `changelist.md` is to
+document them with the code update.
 
 A `change` always carries `kind`, `do` and `item`.
 
@@ -860,8 +861,8 @@ The content-specific rules below apply to a content the reader supports; an unsu
     0 or skip a row; two items have the same place and type, or two items with an `inner` have the same place; children overlap (footprints including declared
     `alignment`), two children begin at the same offset, lie out of offset order, or lie in their parent's `header`
     or `tail` instead of its body or
-    `inner`, or a message of a tree comes before the item it is about; an item with `packing` and no `inner` has
-    children; an item doesn't lie in the one around it, its `inner` is not contiguous behind the image in the
+    `inner`, or a message of a tree comes before the item it is about; an item doesn't lie in the one around it,
+    its `inner` is not contiguous behind the image in the
     order of the items ending exactly at `data.size` (or at the implicit end when no `data` is named), a range
     reaches beyond its own coordinate space as [Places](#places) states, or its place isn't that of its bytes as
     [Items](#items) computes it; `image_ranges` appears where it isn't allowed, is missing where it is required,
@@ -1045,8 +1046,8 @@ one. The schema guides writers (every line fits the writer's own current schema)
   pointing holds across writers.
 - **Paths are only hints:** another version of the parser can find an item more, and every row behind it changes.
   A change therefore never names an item by path alone.
-- **Unknown kinds are refused,** in every content: a reader either understands a whole stream or refuses it, so a
-  stream can never be silently incomplete. New kinds therefore need a new version.
+- **Unknown kinds are refused,** in every content the reader supports: a reader either understands a whole stream
+  or refuses it, so a stream can never be silently incomplete. New kinds therefore need a new version.
 - **The JSON profile is strict** on purpose: token rules and value rules are separated and each states its scope,
   so that independent readers in different languages agree on them, and a reference lexer ships with the schema.
 - **One item per place and type:** pointing needs no `which`, and a reader can refuse a tree that breaks the
@@ -1102,12 +1103,12 @@ unsupported; files
 whose names begin with `changes`
 (including `changes.utef` itself) are read against the image and tree of `tree.utef`, with fit checks running as
 [Pointing](#pointing-to-an-item) states for a reader that holds BOTH the tree and the image — so the `refused/changes_*` vectors are
-refused at read time under these preconditions. A program runs the files of the contents it supports and refuses
-the others as unsupported; an unsupported-content refusal does not satisfy a content-specific expectation in the
-table below. **Constraints on the regenerated examples:** an accepted example contains no unknown kind
-of line, no bare-path change item, every outcome carrying `line` carries `list`, and `tree.utef` includes one item
-with a declared `alignment`; the currently shipped files predate these rules and are refused where the table
-promises acceptance until regenerated.
+refused at read time under these preconditions. A program runs the files of the contents it supports and the
+files whose content can't be told, and refuses the others as unsupported; an unsupported-content refusal does not
+satisfy a content-specific expectation in the table below. **Constraints on the regenerated examples:** an
+accepted example contains no unknown kind of line, no bare-path change item, every outcome carrying `line`
+carries `list`, and `tree.utef` includes one item with a declared `alignment`; an example that predates these
+rules is refused where the table promises acceptance until it is regenerated.
 
 | File | What a reader has to do |
 |---|---|
@@ -1123,7 +1124,8 @@ promises acceptance until regenerated.
 | `outcome_plan.utef` | an outcome whose `start` carries `plan`: `exit` `done` with no `new_image` and no `written`, legal only with `plan` |
 | `fallback_to_root.utef` | a finding whose pointed place fits no item but whose first range lies in the image: the fallback ends at the root |
 | `changes_overlapping_matches.utef` | accepted: a `P:` patch whose `find` matches at overlapping offsets — all matches are collected before writing and written in increasing offset order |
-| `refused/*.utef` | refuse each. Those whose names begin with `changes_` are for the image of `tree.utef`. Required in this revision, besides the existing ones: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `place_beyond_declared_layout.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `no_image_data_without_image.utef`, `data_too_large.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `empty_object.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `packed_parent_with_children.utef`, `name_with_guid.utef`, `subtype_on_none.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `run_second_state.utef`, `line_over_limit.utef`, `stream_over_limit.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef`, `find_bytes_over_limit.utef` |
+| `packed_parent_with_children.utef` | accepted: an item with `packing` and no `inner` has children in its body as it is, with the ordinary footprint, offset-order and non-overlap rules |
+| `refused/*.utef` | refuse each. Those whose names begin with `changes_` are for the image of `tree.utef`. Required in this revision, besides the existing ones: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `place_beyond_declared_layout.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `no_image_data_without_image.utef`, `data_too_large.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `empty_object.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `name_with_guid.utef`, `subtype_on_none.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `run_second_state.utef`, `line_over_limit.utef`, `stream_over_limit.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef`, `find_bytes_over_limit.utef` |
 
 - **Image cases:** `wrong_image.utef` exercises the mismatch case (the reader holds a DIFFERENT image — refused
   in every content); `image_not_held.utef` exercises the no-image case (the reader holds no image — refused only
