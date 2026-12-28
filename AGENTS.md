@@ -11,5 +11,7 @@
   `tests/run.py`. Everybody else reads here, and hands over whole files, a patch or a finding.
 - **Commits** are one per change, with an imperative title and a body that says what was wrong or missing and what is
   the case now.
+- **The READMEs of the readers** have the same chapters in the same order, and the same sentences where the same is
+  true. Whoever changes one of these sentences changes it in all of them.
 - **Samples:** nothing of a real image gets in here, no names of files and no hashes of them. The examples are made up.
 - **Lines** have at most 120 characters. Comments say why, and not what.
