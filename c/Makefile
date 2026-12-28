@@ -50,7 +50,7 @@ $(BUILD)/test: $(TESTS:%.c=$(BUILD)/%.o) $(BUILD)/libutef.a
 
 test: $(BUILD)/test $(BUILD)/utef-check check-names
 	$(BUILD)/test
-	$(PYTHON) -I tests/command.py $(BUILD)/utef-check $(EXAMPLES)
+	$(PYTHON) -I ../tests/commands.py $(BUILD)/utef-check
 
 # The other two builds, each in one step and in a folder of its own
 $(BUILD)/plain/test: $(TESTS) $(LIBRARY) $(HEADERS) Makefile
@@ -72,9 +72,9 @@ $(BUILD)/sanitized/utef-check: $(COMMAND) $(LIBRARY) $(HEADERS) Makefile
 test-all: test $(BUILD)/plain/test $(BUILD)/plain/utef-check $(BUILD)/sanitized/test $(BUILD)/sanitized/utef-check \
 		check-cpp
 	$(BUILD)/plain/test
-	$(PYTHON) -I tests/command.py $(BUILD)/plain/utef-check $(EXAMPLES)
+	$(PYTHON) -I ../tests/commands.py $(BUILD)/plain/utef-check
 	$(BUILD)/sanitized/test
-	$(PYTHON) -I tests/command.py $(BUILD)/sanitized/utef-check $(EXAMPLES)
+	$(PYTHON) -I ../tests/commands.py $(BUILD)/sanitized/utef-check
 
 check-names:
 	$(PYTHON) -I make_names.py --check $(SCHEMA) src

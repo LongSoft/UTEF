@@ -5,9 +5,11 @@ import os
 
 LINE_BYTES = 2 ** 20      # Of one line, without its line feed
 STREAM_LINES = 10 ** 6    # Of one stream
+STREAM_BYTES = 2 ** 28    # Of one stream, with its line feeds
 FIND_BYTES = 2 ** 20      # That all patches of a stream look for
 PATCH_BYTES = 4096        # That one patch looks for
 PATCHES = 64              # Of one change
+ALL_PATCHES = 4096        # Of one stream
 FIELD = ',"x-%06d":0'     # A field that every reader skips
 
 
@@ -35,27 +37,53 @@ def many_lines(folder, over):
     return before + [b'{"kind":"note","text":"x"}'] * (STREAM_LINES + over - len(before) - 1) + [end]
 
 
-def long_patches(folder, over):
-    """A list whose patches look for as many bytes as those of a stream can"""
+def many_bytes(folder, over):
+    """Findings with as many bytes as a stream can have, most of them spaces in messages"""
+    start, *_, end = lines_of(folder, 'findings.utef')
+    message = b'{"kind":"message","level":"info","code":"x","text":"x"%s}'
+    room = STREAM_BYTES + over - len(start) - len(end) - 2
+    sizes = [LINE_BYTES] * (room // (LINE_BYTES + 1) - 1)
+    room -= len(sizes) * (LINE_BYTES + 1)
+    sizes += [room // 2 - 1, room - room // 2 - 1]
+    lines = [start, *(message % (b' ' * (size - len(message % b''))) for size in sizes), end]
+    assert sum(map(len, lines)) + len(lines) == STREAM_BYTES + over
+    return lines
+
+
+def with_patches(folder, *of_changes):
+    """A list with several changes instead of its only patch, each with these patches"""
     lines = lines_of(folder, 'changes_done.utef')
-    change = json.loads(lines[3])
-    whole = [{'find': 'ab' * PATCH_BYTES, 'write': '00'}] * PATCHES
-    changes = [dict(change, patches=whole)] * (FIND_BYTES // PATCH_BYTES // PATCHES)
-    if over:
-        changes.append(dict(change, patches=[{'find': 'ab' * over, 'write': '00'}]))
+    changes = [dict(json.loads(lines[3]), patches=patches) for patches in of_changes]
     texts = [json.dumps(one, ensure_ascii=False, separators=(',', ':')).encode('utf-8') for one in changes]
     return lines[:3] + texts + lines[4:]
 
 
+def long_patches(folder, over):
+    """A list whose patches look for as many bytes as those of a stream can"""
+    whole = [{'find': 'ab' * PATCH_BYTES, 'write': '00'}] * PATCHES
+    more = [[{'find': 'ab' * over, 'write': '00'}]] if over else []
+    return with_patches(folder, *[whole] * (FIND_BYTES // PATCH_BYTES // PATCHES), *more)
+
+
+def many_patches(folder, over):
+    """A list with as many patches as a stream can have"""
+    patch = {'offset': 0, 'write': '..'}
+    return with_patches(folder, *[[patch] * PATCHES] * (ALL_PATCHES // PATCHES), *[[patch]] * over)
+
+
 STREAMS = {'long_line': ('findings.utef', long_line), 'many_lines': ('outcome_no_room.utef', many_lines),
-           'long_patches': ('changes_done.utef', long_patches)}
+           'many_bytes': ('findings.utef', many_bytes), 'long_patches': ('changes_done.utef', long_patches),
+           'many_patches': ('changes_done.utef', many_patches)}
+CHANGES = {'long_patches': FIND_BYTES // PATCH_BYTES // PATCHES, 'many_patches': ALL_PATCHES // PATCHES}
 
 
 def said_of(name, says):
     """What has to come out for the stream at the limit: that of the example it is made from, with its new lines"""
-    if name != 'long_patches':
+    if name == 'many_bytes':
+        return [dict(says[0], found=[])]
+    if name not in CHANGES:
         return says
-    more = FIND_BYTES // PATCH_BYTES // PATCHES - 1
+    more = CHANGES[name] - 1
     found = []
     for one in says[0]['found']:
         times = range(more + 1) if one['line'] == 4 else [more if one['line'] > 4 else 0]
