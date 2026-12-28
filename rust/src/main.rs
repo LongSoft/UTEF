@@ -143,8 +143,10 @@ fn hold(options: &Options, names: &Names) -> Result<Held, String> {
     if let (None, false, Some(tree)) = (&image, options.has_no_image, &tree) {
         image = tree.image.clone().filter(|_| tree.has_data);
     }
-    // A tree of another image than the one that is held says nothing about it
-    let tree = tree.filter(|tree| image.is_some() && tree.image == image);
+    if let (Some(path), true) = (&options.image, tree.as_ref().is_some_and(|tree| tree.image != image)) {
+        return Err(about(path, "the tree is of another image"));
+    }
+    let tree = tree.filter(|_| image.is_some()); // Without the image nobody looks for items
     Ok(Held { image, looks_for_items, targets: tree.map(|tree| Targets::new(names, tree)), list })
 }
 

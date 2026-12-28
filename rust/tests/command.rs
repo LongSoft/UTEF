@@ -51,8 +51,8 @@ fn a_tree_needs_the_image() {
     let image = image.display().to_string();
     assert!(run(&["--image", &image, "--tree", &tree, &findings]).0.contains("\"found\""));
     assert_eq!(run(&["--image", &image, &changes]), plain);
-    let (answer, code) = run(&["--image", &example("run.utef"), "--tree", &tree, &findings]);
-    assert!(answer.contains("another image") && code == 1);
+    // This is no image of the tree
+    assert_eq!(run(&["--image", &example("run.utef"), "--tree", &tree, &findings]), (String::new(), 2));
 }
 
 #[test]

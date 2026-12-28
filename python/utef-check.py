@@ -24,6 +24,8 @@ def held(options):
         with open(options.image, 'rb') as file:
             data = file.read()
         image = hashlib.sha256(data).hexdigest(), len(data)
+        if tree and tree.image != image:
+            raise ValueError('%s is the tree of another image than %s' % (options.tree, options.image))
     if options.list:
         with open(options.list, 'rb') as file:
             answered = file.read()

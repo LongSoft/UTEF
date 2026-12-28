@@ -7,9 +7,10 @@ Each implementation has a command that `tests/run.py` starts:
 - `STREAM` is the file to read.
 - `--data` is its data file. Without it that is `STREAM.data`, if a stream in it names one.
 - `--tree` is a tree of the image, with its own `.data` beside it. The items that other streams point to are looked for
-  in it. Without it the reader only reads, and looks for none. A tree that is refused or has no items can't be used, as
-  if it couldn't be read.
-- `--image` is the image that the reader holds. Without it that is the one in the data file of `--tree`.
+  in it. Without it the reader only reads, and looks for none. It is the first stream of its file, and nothing behind it
+  counts. A tree that is refused or has no items can't be used, as if it couldn't be read.
+- `--image` is the image that the reader holds. Without it that is the one in the data file of `--tree`. If both are
+  given, and the tree is of another image, it can't be used either.
 - `--no-image` means that the reader holds none, also if `--tree` is given. It contradicts `--image`.
 - `--list` is the list of changes that an outcome answers.
 - `--many` means that `STREAM` is a text file with the names of the files to read, one in each line. All are read with
