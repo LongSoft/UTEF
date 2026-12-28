@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Asks the implementations what they say about the examples: python3 -I tests/run.py [IMPLEMENTATION...]
 
-Each has a line in COMMANDS. One that is not built is left out, unless it is named. Exits with 1 if one is wrong."""
+Each has a line in COMMANDS. One that is not built is left out, unless it is named. Exits with 1 if one is wrong.
+Beside the examples it asks about the streams of large.py, which it makes in a temporary folder."""
 import concurrent.futures
 import json
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, 'examples')
@@ -15,6 +17,8 @@ COMMANDS = {'python': [sys.executable, '-I', 'python/utef-check.py'], 'cpp': ['c
             'typescript': ['node', 'typescript/utef-check.ts'], 'c': ['c/build/utef-check']}
 SECONDS = 20  # The longest that one file may take
 KNOWN = {'accepted', 'content', 'items', 'found', 'reason', 'behind'}
+sys.path.insert(0, os.path.join(ROOT, 'tests'))  # With -I the folder of the script isn't there
+import large  # noqa: E402
 
 
 def files():
@@ -67,19 +71,26 @@ def wrong(command, name, vector):
     return '' if done.returncode == (not is_good) else 'the exit code is %d' % done.returncode
 
 
+def faults_of(name, vectors):
+    """Prints how many files an implementation gets right, and returns a line for each other one"""
+    command = command_of(name)
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda one: wrong(command, *one), vectors.items()))
+    bad = [(file, answer) for file, answer in zip(vectors, answers) if answer]
+    print('%-10s %d right, %d wrong' % (name, answers.count(''), len(bad)))
+    return ['%s, %s: %s' % (name, *one) for one in bad]
+
+
 def main():
     with open(os.path.join(ROOT, 'tests', 'vectors.json'), encoding='utf-8') as f:
         vectors = json.load(f)
     faults = ['%s is not in both examples/ and vectors.json' % name for name in sorted(files() ^ set(vectors))]
     names = sys.argv[1:] or [name for name, command in COMMANDS.items()
                              if os.path.exists(os.path.join(ROOT, command[-1]))]
-    for name in names:
-        command = command_of(name)
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
-            answers = list(pool.map(lambda one: wrong(command, *one), vectors.items()))
-        bad = [(file, answer) for file, answer in zip(vectors, answers) if answer]
-        print('%-7s %d right, %d wrong' % (name, answers.count(''), len(bad)))
-        faults += ['%s, %s: %s' % (name, *one) for one in bad]
+    with tempfile.TemporaryDirectory() as folder:
+        vectors.update(large.write(folder, EXAMPLES, vectors))
+        for name in names:
+            faults += faults_of(name, vectors)
     if not names:
         faults.append('No implementation is built')
     print('\n'.join(faults or ['Nothing is wrong']))

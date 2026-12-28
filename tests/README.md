@@ -10,7 +10,7 @@ Each implementation has a command that `tests/run.py` starts:
   in it. Without it the reader only reads, and looks for none. A tree that is refused or has no items can't be used, as
   if it couldn't be read.
 - `--image` is the image that the reader holds. Without it that is the one in the data file of `--tree`.
-- `--no-image` means that the reader holds none. It contradicts `--image`.
+- `--no-image` means that the reader holds none, also if `--tree` is given. It contradicts `--image`.
 - `--list` is the list of changes that an outcome answers.
 - `--many` means that `STREAM` is a text file with the names of the files to read, one in each line. All are read with
   the same other options, and an empty line follows what comes out for each file. That is all that comes out for a file
@@ -32,12 +32,16 @@ together with that stream, so nothing more comes out for it:
 - If something behind the `end` of the last stream was not read, the last line is `{"behind":"why"}`. In `vectors.json`
   that is `{"behind":true}`.
 
-The exit code is 0 if every stream was accepted, 1 if one was refused, and 2 for wrong arguments, or if the stream, the
-tree, the image or the list can't be read. A data file that can't be read refuses the stream that names it. Nothing else
-may come out on the standard output.
+Lines in front of the first `start` give one refused line, together with all streams behind them.
+
+The exit code is 0 if every stream was accepted, 1 if one was refused or such lines were, and 2 for wrong arguments, or
+if the stream, the tree, the image or the list can't be read. What gives `behind` doesn't count. A data file that can't
+be read refuses the stream that names it. Nothing else may come out on the standard output.
 
 `vectors.json` has an entry for each file in `examples/`, with the arguments it needs and the lines that have to come
-out, without the reasons. `run.py` compares, and fails if a file has no entry or an entry has no file.
+out, without the reasons. `run.py` compares, and fails if a file has no entry or an entry has no file. The limits of a
+line, of the lines of a stream and of what all patches look for need large files. `run.py` makes these with `large.py`
+when it runs: each one at the limit, which is accepted, and one step over it, which is refused.
 
 `compare.py FIRST SECOND` alters the examples at random and shows where two implementations differ. Each difference is a
 fault of one of them, or of the text. It is quick only if both have `--many`.
