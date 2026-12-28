@@ -16,7 +16,8 @@ Each implementation has a command that `tests/run.py` starts:
   the same other options, and an empty line follows what comes out for each file. That is all that comes out for a file
   that can't be read. The exit code is 0 then, whatever the files are.
 
-It writes a line of JSON for each stream, in their order:
+It writes a line of JSON for each stream, in their order. What lies behind a line that breaks a stream up is refused
+together with that stream, so nothing more comes out for it:
 
     {"accepted":true,"content":"tree","items":17}
     {"accepted":true,"content":"findings","found":[{"line":3,"items":["0.0.1"]}]}

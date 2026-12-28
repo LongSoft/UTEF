@@ -11,7 +11,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, 'examples')
 COMMANDS = {'python': [sys.executable, '-I', 'python/utef-check.py'], 'cpp': ['cpp/build/utef-check'],
-            'rust': ['rust/target/release/utef-check'], 'go': ['go/utef-check']}
+            'rust': ['rust/target/release/utef-check'], 'go': ['go/utef-check'],
+            'typescript': ['node', 'typescript/utef-check.ts'], 'c': ['c/build/utef-check']}
 SECONDS = 20  # The longest that one file may take
 KNOWN = {'accepted', 'content', 'items', 'found', 'reason', 'behind'}
 

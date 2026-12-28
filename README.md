@@ -12,7 +12,7 @@ This repository is the common ground of all programs that read or write UTEF:
 | `schema/` | the JSON Schema of a line, with all fixed names, and the script that makes it from UEFITool's code |
 | `examples/` | streams of each content, all about one small image. A reader has to refuse those in `refused/` |
 | `tests/` | what a reader has to say about each example, and the script that asks the implementations |
-| `python/`, `cpp/`, `rust/`, `go/` | reference implementations, each written from the text |
+| `python/`, `rust/`, `go/`, `cpp/`, `typescript/`, `c/` | reference implementations, each written from the text |
 
 If the text and anything else here differ, the text is right, and the difference is a fault to report.
 
