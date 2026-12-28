@@ -7,7 +7,7 @@
   text.
 - **A disagreement is a finding.** If two implementations say something else about a stream, find out what the text
   says, add the stream to `examples/`, and only then change code.
-- **One maintainer** puts all changes in, on the branch `work`, which only moves forward and always passes
+- **One maintainer** puts all changes in, on the branch `main`, which only moves forward and always passes
   `tests/run.py`. Everybody else reads here, and hands over whole files, a patch or a finding.
 - **Commits** are one per change, with an imperative title and a body that says what was wrong or missing and what is
   the case now.
