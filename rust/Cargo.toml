@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: BSD-2-Clause
+[package]
+name = "utef"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-2-Clause"
+description = "A reader of UTEF, the UEFITool Exchange Format"
+publish = false
+
+[lib]
+name = "utef"
+
+[[bin]]
+name = "utef-check"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
