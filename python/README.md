@@ -38,6 +38,8 @@ for stream in streams:
   as a list from there can't name files.
 - **`streams`** has one entry for each stream: whether it was `accepted`, or the `reason` why not, its `content`, its
   `lines` as objects, and its `tree`. `behind` says why something behind the last stream was not read, or is empty.
+- **Texts come from strangers.** They can have any character in them, also those that move a terminal's cursor. So can a
+  `reason`, which repeats names from the stream. The example prints them as they are, which a real program shouldn't.
 
 ## What it needs beside it
 
