@@ -53,9 +53,9 @@ a reader needs no unpacker. The [data-file rules](spec/utef.md#the-data-file) gi
 looks for `STREAM.data` by default when data is named; `--data` selects another file. See
 [the command contract](tests/README.md) for image, tree, data and list options.
 
-The reference readers validate UTEF; they do not apply changes or open payload files merely because a change names
-one. Treat every stream, data file and text as untrusted input. Acceptance means that the format rules and any
-checks against supplied files passed; UTEF itself does not prove that a program's claims about firmware are true.
+The reference readers validate UTEF; they never apply changes, and never open the payload files that a change names.
+Treat every stream, data file and text as untrusted input. Acceptance means that the format rules and any checks
+against supplied files passed; UTEF itself does not prove that a program's claims about firmware are true.
 
 ## Read the example
 
@@ -67,6 +67,8 @@ python3 -I python/utef-check.py examples/no_image.utef
 go -C go build -o utef-check ./cmd/utef-check
 go/utef-check examples/no_image.utef
 ```
+
+In PowerShell on Windows, write `py -3` for `python3`, and call the program in Go `utef-check.exe` in both of its lines.
 
 Each reader command prints this line and exits 0, even though the stream's `end` reports `wrong-file`:
 
