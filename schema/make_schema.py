@@ -213,7 +213,7 @@ defs = {
                   'pattern': '^%s(/%s)*$' % (SEGMENT, SEGMENT)},
     'range': shape({'at': NUMBER, 'size': NUMBER}),
     'file': shape({'sha256': REF('sha256'), 'size': REF('file-size')}),
-    'which': {'description': 'One of several items, such as the second of three, or all of them. The first number is never the larger one', 'type': 'string', 'pattern': '^(all|[1-9][0-9]*/[1-9][0-9]*)$'},
+    'which': {'description': 'One of several items, such as the second of three, or all of them. The first number is never the larger one, which a schema can\'t check', 'type': 'string', 'pattern': '^(all|[1-9][0-9]*/[1-9][0-9]*)$'},
     'patch': shape({'write': REF('digits')}, {'find': dict(REF('digits'), maxLength=8192), 'offset': NUMBER}, oneOf=[with_('find'), with_('offset')]),
     'type': {'description': 'The type of an item', 'enum': [fixed(t) for t in types]},
     'place': dict(LIST(REF('range'), 32), description='Where an item lies: in the image, then in the data that each item before has inside'),
