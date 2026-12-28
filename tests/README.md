@@ -11,8 +11,8 @@ Each implementation has a command that `tests/run.py` starts:
 - `--image` is the image that the reader holds. Without it that is the one in the data file of `--tree`.
 - `--no-image` means that the reader holds none.
 - `--list` is the list of changes that an outcome answers.
-- `--many` means that `STREAM` is a text file with the names of the files to read, one in each line. All are read with the
-  same other options, and an empty line follows what comes out for each file. The exit code is 0 then.
+- `--many` means that `STREAM` is a text file with the names of the files to read, one in each line. All are read with
+  the same other options, and an empty line follows what comes out for each file. The exit code is 0 then.
 
 It writes a line of JSON for each stream, in their order:
 
