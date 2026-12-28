@@ -63,6 +63,7 @@ def answer(reader, name, data_name):
 
 
 def main():
+    sys.stdout.reconfigure(newline='\n')  # Lines end with a line feed alone, on Windows too
     parser = argparse.ArgumentParser(prog='utef-check', description=__doc__, allow_abbrev=False)
     parser.add_argument('stream')
     for name in ('--data', '--tree', '--image', '--list'):
