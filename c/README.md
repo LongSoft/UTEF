@@ -20,8 +20,9 @@ Without make it is one command, in this folder and after `mkdir build`:
 
     cc -std=c99 -O2 -o build/utef-check src/*.c check/*.c
 
-On Windows, in a shell that doesn't know `*`, the names of the files have to be written out. File names on its command
-line are taken in the code page of the system.
+On Windows, in a shell that doesn't know `*`, the names of the files have to be written out. Microsoft's compiler takes
+them after `cl /O2 /Fobuild\ /Fe:build\utef-check.exe`. File names on the command line of `utef-check` are taken in the
+code page of the system there.
 
 ## Checks of bounds
 

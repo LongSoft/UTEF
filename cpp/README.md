@@ -7,8 +7,8 @@ RTTI.
 ## Build
 
     cmake -S . -B build
-    cmake --build build
-    cd build && ctest
+    cmake --build build --config Release
+    cd build && ctest -C Release
 
 Without CMake, one command makes the program:
 
