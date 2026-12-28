@@ -619,7 +619,10 @@ class Reader:
         return streams + ([_refused('it has no end')] if lines is not None else []), ''
 
     def found(self, stream):
-        """[(number, paths)] for each line of an accepted stream that names items, with those that it ends at"""
+        """[(number, paths)] for each line of an accepted stream that names items, with those that it ends at. Without
+        the image and a tree of it, no line was checked against the items, and there are none"""
+        if not self.tree or self.tree.image != self.image:
+            return []
         return [(number, self._chosen(line) if line['kind'] == 'change' else [self.tree.nearest(one) for one in some])
                 for number, line in enumerate(stream.lines, 1) for some in [targets(line)] if some]
 

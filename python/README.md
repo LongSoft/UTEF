@@ -33,7 +33,8 @@ for stream in streams:
 ```
 
 - **`Reader(image, tree, answered)`** gets what the program holds: the SHA-256 and the size of an image, a tree of it,
-  and the bytes of the list of changes that an outcome answers. Each can be missing.
+  and the bytes of the list of changes that an outcome answers. Each can be missing, but a tree is of use only together
+  with its image: `found` is empty without both.
 - **`read`** takes a file that was opened for bytes, and the name of the data file. For a pipe, `has_folder` is `False`,
   as a list from there can't name files.
 - **`streams`** has one entry for each stream: whether it was `accepted`, or the `reason` why not, its `content`, its
