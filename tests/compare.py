@@ -24,7 +24,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run  # noqa: E402  It lies beside this file, where python3 -I doesn't look
 
 AT_ONCE = 250  # Streams in one call of a command
-SECONDS_FOR_MANY = 60
 VALUES = [
     0, 1, 2, 16, 24, 255, 256, 4096, 65535, 65536, 2 ** 32, 2 ** 32 + 1, 2 ** 53 - 1, 2 ** 53, -1, 1.5, True, False,
     None, '', '0', '1', '0.0', '1.0', '00', 'all', '1/1', '1/2', '2/1', '0/1', '0x0', '0x00', '0x10', '0xA',
@@ -141,7 +140,8 @@ def answers(command, options, names, names_file):
     with open(names_file, 'w', encoding='utf-8') as file:
         file.write('\n'.join(names) + '\n')
     try:
-        done = subprocess.run([*command, *options, '--many', names_file], capture_output=True, timeout=SECONDS_FOR_MANY)
+        done = subprocess.run([*command, *options, '--many', names_file], capture_output=True,
+                              timeout=run.SECONDS_FOR_MANY)
         blocks = done.stdout.decode('utf-8').split('\n\n')
         if done.returncode == 0 and len(blocks) == len(names) + 1 and not blocks[-1]:
             return [[json.loads(line) for line in block.split('\n') if line] for block in blocks[:-1]]

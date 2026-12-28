@@ -20,6 +20,7 @@ COMMANDS = {'python': [sys.executable, '-I', 'python/utef-check.py'], 'cpp': ['c
             'rust': ['rust/target/release/utef-check'], 'go': ['go/utef-check'],
             'typescript': ['node', 'typescript/utef-check.ts'], 'c': ['c/build/utef-check']}
 SECONDS = 20  # The longest that one file may take
+SECONDS_FOR_MANY = 60  # And a list of files. A virus scanner can look at each of them when it is first opened
 MOST_PIPED_BYTES = 2 ** 24  # Without those that are there for their size
 KNOWN = {'accepted', 'content', 'items', 'found', 'reason', 'behind'}
 sys.path.insert(0, os.path.join(ROOT, 'tests'))  # With -I the folder of the script isn't there
@@ -133,14 +134,14 @@ def difference(said, wanted, path):
 
 def wrong(command, name, vector):
     """What is wrong with the answer about this file, or '' if nothing is"""
-    path = os.path.join(EXAMPLES, name)
+    path, seconds = os.path.join(EXAMPLES, name), SECONDS_FOR_MANY if vector.get('many') else SECONDS
     try:
         with open(path if vector.get('piped') else os.devnull, 'rb') as f:
             done = subprocess.run([*command, *options_of(vector), '/dev/stdin' if vector.get('piped') else path],
-                                  input=f.read(), capture_output=True, timeout=SECONDS)
+                                  input=f.read(), capture_output=True, timeout=seconds)
         said = [json.loads(line) if line else None for line in done.stdout.decode('utf-8').splitlines()]
     except subprocess.TimeoutExpired:
-        return 'it takes more than %d seconds' % SECONDS
+        return 'it takes more than %d seconds' % seconds
     except ValueError:
         return 'its answer is no JSON: %r' % done.stdout[:100]
     if done.returncode not in (0, 1):
