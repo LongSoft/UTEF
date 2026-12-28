@@ -661,8 +661,11 @@ class Reader:
         need(not has_problem or len(between) == 1, 'a problem does not stand alone')
         need(not has_problem or end.get('exit', 'done') != 'done', 'it has a problem, and no exit that says so')
         need('image' in start or has_problem or content in ('run', 'changes'), 'it does not name its image')
+        if content == 'tree' and has_problem:
+            _check_data(start, start.get('image', {}).get('size'), data_name)  # There is no more than the image
+            return None
         if content == 'tree':
-            return None if has_problem else self._check_tree(start, between, end, first, data_name)
+            return self._check_tree(start, between, end, first, data_name)
         self._check_pointers(start, between, content)
         if content != 'findings':
             {'changes': self._check_changes, 'outcome': self._check_outcome,
@@ -684,9 +687,7 @@ class Reader:
         for place, line in enumerate(lines, first + 1):
             _at(place, tree.add if line['kind'] == 'item' else tree.check_message, line)
         tree.finish()
-        if 'data' in start:
-            need(start['data']['size'] == tree.data_size, 'its data file has another size than its parts')
-            _check_data(start, data_name)
+        _check_data(start, tree.data_size, data_name)
         return tree
 
     def _check_changes(self, start, lines, end, first):
@@ -756,12 +757,19 @@ def _check_list(named, held):
                 break
             starts, is_between = starts + is_between, kind == 'end'
             end = at if is_between and end is None else end
-        need(starts == 1 and end, 'its list has several streams, or no whole one')
+        need(starts <= 1, 'its list has several streams')
+        if 'sha256' not in named:
+            return  # A list that was cut off has no hash of this form
+        need(end, 'its list has no whole stream')
         held = held[:end]
     need(named.get('sha256') in (None, hashlib.sha256(held).hexdigest()), 'it answers another list')
 
 
-def _check_data(start, name):
+def _check_data(start, size, name):
+    """Checks the data file, which has this size with all its parts, if the stream names one"""
+    if 'data' not in start:
+        return
+    need(start['data']['size'] == size, 'its data file has another size than its parts')
     try:
         need(name and stat.S_ISREG(os.stat(name).st_mode), 'its data file is no regular file')
         with open(name, 'rb') as file:
