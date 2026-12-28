@@ -65,7 +65,10 @@ def main():
         with open(options.stream, encoding='utf-8') as file:
             names = file.read().split('\n')
         for name in filter(None, names):
-            answer(reader, name, options.data)
+            try:
+                answer(reader, name, options.data)
+            except OSError as error:  # Of this file only
+                print(error, file=sys.stderr)
             print()
         return 0
     except (OSError, ValueError) as error:
