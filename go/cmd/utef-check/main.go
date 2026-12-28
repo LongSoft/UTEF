@@ -13,7 +13,7 @@ import (
 	"os"
 	"strings"
 
-	"utef"
+	utef "github.com/LongSoft/UTEF/go"
 )
 
 const (

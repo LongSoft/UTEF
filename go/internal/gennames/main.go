@@ -7,7 +7,7 @@ import (
 	"log"
 	"os"
 
-	"utef/internal/schemanames"
+	"github.com/LongSoft/UTEF/go/internal/schemanames"
 )
 
 func main() {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"utef/internal/schemanames"
+	"github.com/LongSoft/UTEF/go/internal/schemanames"
 )
 
 func readSchema(t *testing.T) []byte {
