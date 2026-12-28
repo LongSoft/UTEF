@@ -1,17 +1,18 @@
-# UTEF, the UEFITool Exchange Format, version 1 — revision 30
+# UTEF, the UEFITool Exchange Format, version 1 — revision 33
 
-**Version 1.** This text is the definition of version 1; earlier drafts were never versions of the format, and
+**Version 1.** This text is the definition of version 1. The short text that comes with UEFITool is derived from it,
+and where the two differ, this one is right. Earlier drafts were never versions of the format, and
 **readers do not have to accept streams with the earlier drafts' field names** — `version` stays 1. No stream
 with the pre-release field names was ever emitted by a conforming writer, and a stream
 that carries one **in its old position** refuses — whether or not the new name is also present: an `insert`
 change carrying `place` (now `position`), a patch object carrying `at` (now `offset`), a change item carrying
 `section` (now `number`), a `code` line carrying `type` (now `code_type`), a `hob` line carrying `type` (now
-`number`), a `which` object with `number`/`of` (now a string), a refusal `error` of `needs-version3` (now
+`number`), a change item carrying `which` as an object with `number`/`of` (now a string), a refusal `error` of `needs-version3` (now
 `needs-newer-version`). This is a refuse rule of its own, not a consequence of the skip rules. The same names
 in their current positions (`place` on an item or pointing object, `at` on a range or `inner`, `type` on an
 item) are ordinary valid fields. The rules of
 this text bind from the first implementation of version 1; streams of earlier drafts may be refused
-forever. `version` is a positive integer, at least 1, and a writer gives a stream the lowest version
+forever. `version` is a whole number from 1 to 2^53 - 1, and a writer gives a stream the lowest version
 that allows all of its lines (see [Changing the format](#changing-the-format)).
 
 The format in which UEFITool, UEFIExtract, UEFIBuild and UEFIEmulate tell each other, and any other program, what
@@ -44,8 +45,9 @@ the stream.
 - **First line:** `start`. **Last line:** `end`. Without it the stream was cut off, and a reader refuses it.
 - **Order:** in a tree, a message comes behind the item it is about, and in a run, a line comes behind the module
   it is about, and a `problem` line stands directly behind `start` and is followed only by `end`. Apart from
-  these rules, the order of the items, the order of the changes within a list, and the order of the patches
-  within a change (both apply in list order), nothing depends on the order of the lines, and nothing on that of the fields in a line.
+  these rules, the order of the changes within a list, the order of the patches within a change (both apply in
+  list order), and the order of the inners in the data file, nothing else depends on the order of the lines, and
+  nothing on that of the fields in a line.
 - **Several streams:** behind the `end` of a stream the `start` of another one can follow, in a file as in a pipe,
   as from a program that goes on answering. The reader scans the input in one pass and classifies every line by
   **framing, by bytes, before any parsing**: a line is *framing-valid* when it begins with `{`, ends with `}`
@@ -75,7 +77,9 @@ the stream.
   **Segmentation violations refuse the offending stream and everything after it, in files and pipes alike;
   complete streams before them stand**, and readers keep applying these rules while scanning any stream,
   refused or not, so a segmentation violation inside an already-refused stream refuses everything after it as
-  usual. **Every content refusal refuses only its own stream, and a `start` directly behind the `end` of a
+  usual. A reader may stop scanning at a read-time limit of the stream it is scanning, refused or not; everything
+  behind that point is refused with it, and in a pipe the reader may close the input. **Every content refusal
+  refuses only its own stream, and a `start` directly behind the `end` of a
   refused stream begins a new, legal stream.** Two regions are spelled out, with precedence: **behind an `end`,
   the trailing rule governs** — once a line that is not a `start` appears there (framing-invalid lines
   included), everything from that line to the end of input is one refused trailing stream, `start` lines inside
@@ -89,7 +93,8 @@ the stream.
   accepted. A final line fragment without a line feed is treated as a line for the leading and trailing rules
   (it is framing-invalid, having no line feed to end with `}` before); inside an open stream it leaves the
   stream cut off (no `end`), a segmentation violation; with no stream open it is a leading or trailing region
-  line as the rules state. Acceptance never depends on the transport. A reader takes the streams one by one; a program that
+  line as the rules state. Acceptance never depends on the transport, except
+  that a `file` in `changes` needs a folder, which a pipe doesn't have. A reader takes the streams one by one; a program that
   wants only one refuses the second `start` and everything after it.
 
 | Content | What it says | Written by | Meant for | Lines it may carry (besides `start` and `end`, which every stream carries) |
@@ -122,7 +127,7 @@ of Start and end.
 
 | Field of `start` | What it is |
 |---|---|
-| `format`, `version` | `"utef"` and a positive integer, 1 for this text. Always there; `version` is a count number |
+| `format`, `version` | `"utef"` and a whole number from 1 to 2^53 - 1, 1 for this text. Always there |
 | `content` | one of the table above; a fixed name. Always there |
 | `program`, `program_version` | who wrote the stream, such as `"UEFIExtract"` and `"0.42.0"`; Text. Always there in every content but `changes`; in `changes` they may be missing together or both present, never one alone |
 | `image` | `{"sha256","size"}` of the whole image that the stream is about; both fields always there |
@@ -134,7 +139,7 @@ of Start and end.
 |---|---|
 | `kind` | `end`. Always there |
 | `exit` | the result in a word, see the table below; a fixed name |
-| `exit_code` | the exit code of the program; a count number. Only together with `exit`; without `exit` it refuses the stream. The numbers differ between programs, the words don't; a program that keeps running after writing the stream, such as a window, writes `exit_code` 0 with `done` |
+| `exit_code` | the exit code of the program; a count number. Only together with `exit` outside `changes`; without `exit` there, or with either field in `changes`, it refuses the stream. The numbers differ between programs, the words don't; a program that keeps running after writing the stream, such as a window, writes `exit_code` 0 with `done` |
 | `new_image` | `{"sha256","size"}` of the image that was saved, both fields always there. Only in an `outcome`, and exactly when `exit` is `done` and `start` carries no `plan`; in an `outcome` end, with any other `exit`, with `done` and no `new_image` and no `plan`, or with `plan`, it refuses the stream |
 
 | `exit` | What it means |
@@ -142,7 +147,7 @@ of Start and end.
 | `done` | the work finished; in an outcome an image is always due then, so `done` requires `new_image` — unless `start` carries `plan`, when no image is due and `new_image` never appears |
 | `wrong-arguments` | the program was called wrongly |
 | `wrong-list` | the changes list has a mistake or names another image |
-| `wrong-file` | a file could not be read or written |
+| `wrong-file` | a file could not be read or written, or a payload of the list isn't the one that its pins name |
 | `refused` | the image would be damaged or has no room; no option allows it |
 | `open-questions` | questions only the user can decide are open |
 | `nothing-to-change` | the list changes nothing |
@@ -153,27 +158,31 @@ of Start and end.
   `run` names it whenever any of its lines points to an item. `changes` name it whenever a change points to an
   item by place (GUID-, volume-, region- and microcode-based changes need none). **If `start` names an image, the
   reader compares it before reading any further line.** A reader **has the image** when it holds bytes hashing
-  to `image.sha256` of the size `image.size` (possibly taken from a matching data file's first `image.size`
-  bytes). **If the reader holds SOME image for this stream** (the user's open image, or bytes taken from a data
-  file) **and the named hash/size differ, it refuses in every content**, compared before any further line is
-  read. **If the reader holds NO image at all**, it refuses a stream whose `start` names one when it looks for
-  items or applies the stream, and may accept it unverified when it only reads or re-saves — what it does with
-  the stream never acts on the image (see [Decisions](#decisions)). Whether an image had to be named is checked
-  at `end`.
+  to `image.sha256` of the size `image.size`: the image given for the stream, or bytes taken from a matching
+  data file given for that stream or for its tree. **If the reader holds
+  SOME image for this stream** (the user's open image, or bytes taken from a data file) **and the named hash/size
+  differ, it refuses in every content**, compared before any further line is read. **If the reader holds NO image
+  bytes**, a reader that only reads or re-saves may accept the stream unverified, and a reader that applies the
+  stream refuses it. A reader that has the tree but not the image bytes does not refuse at the `start` for that
+  reason alone: in `findings`, `outcome` and `run` it refuses only when one of its lines points to an item, and
+  `changes` are accepted without fit checks. A reader that looks for items but has no tree follows
+  [Pointing](#pointing-to-an-item). The data file of a `tree` stream does not give the image for streams behind
+  it in the same input. Whether an image had to be named is checked at `end`.
+
 - **`problem`** has a `text`: something kept the program from its work, such as a file that can't be read. It
   appears at most once, directly behind `start`, in any content, and is followed only by `end`; it excuses the
   absence of an `image`, never a mismatch, and no items, changes or run lines may follow it. It may accompany a
-  named `image`; the `exit` rule below still holds. **Whenever a `problem` line is present, `end` carries an `exit` other
-  than `done`, in every content.**
-- **The result:** in every content but `changes`, `end` carries `exit` and `exit_code`. In `changes`, `end`
-  carries no `exit` when the list is complete, and an `exit` other than `done` when it was not finished; an
-  `exit` of `done` in a `changes` end is refused as another form. `exit_code` accompanies `exit` and may be
-  missing wherever `program` may be missing.
+  named `image`; the `exit` rule below still holds. **Whenever a `problem` line is present outside `changes`,
+  `end` carries an `exit` other than `done`. In `changes`, the `problem` refuses the list and `end` carries
+  neither field.**
+- **The result:** in every content but `changes`, `end` carries both `exit` and `exit_code`. In `changes`, `end`
+  carries neither `exit` nor `exit_code`; either field refuses the stream.
 - **An unfinished stream:** a `tree` whose `end` carries an `exit` other than `done` is refused unless it carries
   a `problem` line, which says why the work stopped (a `problem` line stands alone behind `start`, so such a
   tree has no items — the accepted `no_image.utef` shape). In `findings` and `run`,
   the lines before such an `end` stand and are read. An `outcome` is complete whatever its `exit`. A `changes`
-  list that wasn't finished is refused, as [Changes](#changes) states.
+  list that wasn't finished is refused, as [Changes](#changes) states. Streams of `findings`, `run` and `changes`
+  with no lines between `start` and `end` are accepted, and so is an `outcome` whose `exit` needs no line.
 
 ## Values
 
@@ -204,13 +213,15 @@ fields listed in their tables (`refusal.reason`, `error`, `risk`, `result` — `
 alike —, `coverage.amount`, `coverage.by`, `list.form`, `change`, `what`, `ending`, `how`,
 `where`, `role`). The Address form applies to `item.address`, `call.status`, `call.address`, `handler.function`,
 `access.address`, `access.from`, `code.port`, `code.code_type`, `state.boot_mode`, `code.value`, the item field `microcode` and the change
-item's `microcode`. The GUID form applies to `guid` everywhere it appears, to the change item's `volume`, and to
-`wanted_for` on a `module` line. The Bytes form applies to `bytes`, `variable.bytes`, `hob.bytes` and `state.buffer`. `module` and
+item's `microcode`. The GUID form applies to `guid` where the kind of line lists it, to the change item's `volume`,
+and to `wanted_for` on a `module` line. A `guid` field that a kind does not list is an unknown field and is skipped
+outside `changes`; in `changes` it refuses under the unknown-field rule. The Bytes form applies to `bytes`,
+`variable.bytes`, `hob.bytes` and `state.buffer`. `module` and
 `provider` are Module-`id` numbers. `allowed` is a Boolean. The two `function` fields differ:
 `interface.function` is a count number, `handler.function` is an Address-form hex string. Every remaining
-numeric field — item `at`, `header`, `body`, `tail`, `size`, `times`, `exit_code`, `version`, `missing`, `packed_size`, `ignored_writes`, `alignment`,
-patch `offset`, range `at`/`size`, `inner.at`/`inner.size` — is a Size, offset, count number; `line` alone is a
-whole number from 1 to 2^53 - 1. `name`, `variable.name`, `service.name`, `text`, `program`, `program_version`,
+numeric field — item `at`, `header`, `body`, `size`, `times`, `exit_code`, `missing`, `ignored_writes`,
+patch `offset`, range `at`/`size`, `inner.at`/`inner.size` — is a Size, offset, count number; `line`, `version`,
+`tail`, `alignment` and `packed_size` are whole numbers from 1 to 2^53 - 1. `name`, `variable.name`, `service.name`, `text`, `program`, `program_version`,
 `file`, `call.reason`, `ways_out` and `info` are Text (`file` additionally bound by the path rules of Changes;
 the text limit applies to `info` too);
 image-sourced names such as `"UEFI image"` are Text and never checked against the Fixed-name pattern. `guid`
@@ -265,8 +276,8 @@ refuse the same streams of that content — except where this text marks a rule 
 (listed in [Decisions](#decisions)).
 The profile splits into **token rules**, which a real JSON lexer enforces on every token of the line including
 inside skipped and `x-` fields, and **value rules**, which are the forms of [Values](#values) and apply to known
-fields only. A scan of the raw text that does not skip string contents is not enough. A reference lexer and
-per-rule conformance vectors ship alongside the schema. Common libraries that cannot be used unmodified include
+fields only. A scan of the raw text that does not skip string contents is not enough. The readers in the common
+repository and their per-rule conformance vectors show how. Common libraries that cannot be used unmodified include
 Python's `json` (keeps the last of duplicate keys, accepts `NaN`, `Infinity` and unpaired surrogates),
 JavaScript's `JSON.parse` (keeps the last of duplicate keys, accepts unpaired surrogates, no depth limit of its own) and Rust's `serde_json` (keeps the last of
 duplicate keys by default; Python's `json` and JavaScript's `JSON.parse` also accept an unpaired surrogate
@@ -314,7 +325,11 @@ as its `header`), no `packing`, no `inner` and no `alignment`, and a `place` of 
 its extent must equal `image.size`. The root's `type` is not fixed to one value (writers use `image`, capsules use `capsule`), but like every item's
 it must be a known value of its version's set — readers refuse an unknown one like anywhere else. An item comes behind
 the one around it, and items next to each other come in the order of their rows, which begin at 0 and have no
-gaps. Every item always carries `path`, `place`, `type`, `at`, `header` and `body`; a `file` or `section` always
+gaps. **The order of the tree** is that of the paths, compared row by row as numbers, with an item before all
+that lie in it. Writers write item lines in this order. A reader accepts item lines only when each item comes
+behind the item around it and siblings are in row order, without gaps, from row 0 on. Fallback ties and `which`
+counts use this numeric path order, not the accidental order of lines. The `inner` of the items follow each other
+in the order of the lines. Every item always carries `path`, `place`, `type`, `at`, `header` and `body`; a `file` or `section` always
 carries `number`, and a type that has subtypes always carries `subtype`.
 
 | Field | What it is |
@@ -329,38 +344,43 @@ carries `number`, and a type that has subtypes always carries `subtype`.
 | `text` | what the tree shows next to the name, such as the name of a driver |
 | `at` | where its bytes begin in the data file. For an item with an `inner`, this is its region in the **parent** space (for `chunks`, the region holding the pieces); the assembled data lies at `inner.at` |
 | `header`, `body`, `tail` | the sizes of its parts, which lie one behind the other from `at` on. `tail` is left out if it is 0 — 0 is never written, and an explicit 0 refuses the stream |
-| `alignment` | trailing alignment bytes that belong to the item, a count number; left out if 0 — 0 is never written, and an explicit 0 refuses the stream. The item's footprint is `header`+`body`+`tail`+`alignment`; `place` keeps its size without the `alignment`. Only on items, never on the root |
+| `alignment` | trailing alignment bytes that belong to the item, a whole number from 1 to 2^53 - 1; left out if 0 — 0 is never written, and an explicit 0 refuses the stream. The item's footprint is `header`+`body`+`tail`+`alignment`; `place` keeps its size without the `alignment`. Only on items, never on the root |
 | `packing` | how the body is packed: `efi11`, `tiano`, `lzma`, `lzma-intel-legacy`, `lzma-x86`, `gzip`, `zlib`, `brotli`, `lzma-split-code`, `lz4`, `zstd`, `xz`, `huffman`, `xor`, `chunks`, or `unknown` |
 | `inner` | `{"at","size"}` in the data file: where the items in it lie, if that isn't its body; for a joined item it holds all of the item's data in one piece, as the joined-data rule below states |
-| `image_ranges` | one or two `{"at","size"}`, **always absolute offsets in the image, in image order** — strictly increasing `at`, non-overlapping ranges — exactly on the items whose nearest ancestor with an `inner` is an item of joined data, and on no other items; **image order is not the order in the `inner`: the continuation can lie before the item it continues, and which range comes first in the data follows from `continues`**; missing, more than two ranges, or another order refuse the stream. Beyond presence, count, order and bounds, the values are a writer assertion readers cannot verify, like `continues` |
+| `image_ranges` | one or two `{"at","size"}`, **always absolute offsets in the image, in image order** — strictly increasing `at`, non-overlapping ranges — exactly on the items whose nearest ancestor with an `inner` is an item of joined data, and on no other items; **image order is not the order in the `inner`: the continuation can lie before the item it continues, and which range comes first in the data follows from `continues`**; missing, more than two ranges, or another order refuse the stream. Beyond presence, count, order and bounds, readers don't refuse a stream for the values |
 | `continues` | on the rest item of a split item, always there: a [pointing object](#pointing-to-an-item) naming the item whose data goes on here |
 | `address` | where the processor sees its first byte; an Address-form hex string. Only if it has one address from the start on |
 | `microcode` | the CPU ID that the header of a microcode update names, in the form of `address` (such as `"0x906ea"`). Always there on items of the types `intel-microcode` and `amd-microcode`, and on no other item |
-| `coverage` | what hashes and signatures cover of it: a single object `{"amount","by","result"}`; `result` is the worst over all coverings, in the order `invalid` worse than `not-verified` worse than `valid`, and `amount`/`by` are those of the worst covering, ties broken preferring `signature` over `hash`, then `full` over `partial` |
+| `coverage` | what hashes and signatures cover of it: a single object `{"amount","by","result"}`, with all three fields always there; `result` is the worst over all coverings, in the order `invalid` worse than `not-verified` worse than `valid`, and `amount`/`by` are those of the worst covering, ties broken preferring `signature` over `hash`, then `full` over `partial` |
 | `info` | the text of the information panel, if it was asked for |
 
 - **One item per place and type:** no two items of a tree have the same `place` and the same `type`. A writer
-  ensures it, and a reader refuses a tree that breaks it. This is what lets every line point to an item without a
+  ensures it, and a reader refuses a tree that breaks it. If an item has the place and the type of the one around it,
+  the writer leaves it out, and its children and messages become those of the one around it. This is what lets every line point to an item without a
   `which`. **At most one item with an `inner` has any given place** (two items may share a place only when at
   most one of them has an `inner`), so a place prefix names at most one `inner` and the fallback compares ranges
   numerically, without any lookup.
 - **Items in an item** lie in its `inner`, or in its body if there is none — never in its `header` or `tail`: a
-  child's whole footprint lies within `[parent.at + parent.header, parent.at + parent.header + parent.body)` when
-  the parent has no `inner`, and within the parent's `inner` range when it has one. Children of an item with
+  nonempty child's whole footprint lies within `[parent.at + parent.header, parent.at + parent.header + parent.body)`
+  when the parent has no `inner`, and within the parent's `inner` range when it has one. An empty child may lie at
+  the end of that body or `inner`, by the convention of [Places](#places). An `inner`, the `body` of a rest item
+  and any item can have the size 0. Children of an item with
   `packing` and an `inner` lie in that `inner`; children of an item with `packing` and no `inner` lie in its body
-  as it is, by the same rules as children of an item without `packing`. Children lie in offset order and their
-  footprints — extent plus declared `alignment` — do not overlap, and no two children begin at
-  the same offset; the bytes no footprint covers are gaps and are allowed, with or without `alignment`. Rows
-  begin at 0 and skip no row.
+  as it is, by the same rules as children of an item without `packing`. Children lie in offset order. A child that
+  begins before the end of the one before it, or at the same offset as that one, is refused even when one of them
+  is empty; an empty child right at the end of a neighbour with bytes is accepted. Their footprints — extent plus
+  declared `alignment` — do not overlap. The bytes no footprint covers are gaps and are allowed, with or without
+  `alignment`. Rows begin at 0 and skip no row.
 - **The place of an item is computed, not declared, and its last range is exact for every item** — contiguous,
   `chunks` and joined alike. For an item whose bytes are contiguous, its `place` is the `place` of the nearest
   item above it that has an `inner`, followed by one range: its own extent (`header`+`body`+`tail`, without a
   declared `alignment`) inside that `inner`, at `at` minus the `inner`'s `at`. For an item directly in the image,
   the `place` is one range `{"at": at, "size": header+body+tail}` in the image. A `chunks` item's last range is its whole region in the parent space,
   `{"at": at − f, "size": header+body+tail}` — the pieces and the body data between them all lie within that
-  extent, which is what differs from a contiguous item — and a joined item's `place` is exactly one range
-  `{"at": at, "size": header+body+tail}` in the image, where `f` is 0 when the range is in the image and
-  otherwise the `at` of the `inner` it lies in. A reader recomputes every `place` and refuses an item whose
+  extent, which is what differs from a contiguous item —, where `f` is 0 when the range is in the image and
+  otherwise the `at` of the `inner` it lies in. A joined item and a rest item follow the formula for contiguous
+  items. As no item around them may have an `inner`, their `place` is always one range in the image; that is a
+  consequence of the formula and no rule of its own. A reader recomputes every `place` and refuses an item whose
   `place` is not that of its bytes; **for every item, the ranges before the last must be exactly the place of the
   nearest ancestor with an `inner`**.
 - **Packed data:** an item with `packing` and `inner` was unpacked. One with `packing` and without `inner` wasn't,
@@ -374,13 +394,13 @@ carries `number`, and a type that has subtypes always carries `subtype`.
   with FFh) than the item. A reader therefore checks no relation between `inner.size` and the item's extent and
   cannot rebuild `inner` from the tree alone; a writer that changes bytes in it must know the format.
 - **Joined data and split items** appear only where no ancestor has an `inner`; a tree that needs otherwise is
-  refused. An item with `inner` and without `packing` (and not the root) is a **joined item**: its data goes on at
+  refused. An item with `inner` and with neither `packing` nor `continues` (and not the root) is a **joined item**: its data goes on at
   another place of the image. Its `inner` holds all of its data in one piece — its own bytes at its `place`
   followed by the continuation — so `inner.size` = `header`+`body`+`tail` + the `body` of its rest item (the size
   equation is enforced; that the inner's bytes equal the image bytes at the item's place and the rest item's
   place is checkable by streaming comparison when `data` is named and verified — readers may check it — and is
   a writer assertion, like `continues`, when no data file is held), and its
-  `place` is the exact one range stated above. The continuation is also an item of its own — the **rest item** —
+  `place` is the one range that the formula above gives. The continuation is also an item of its own — the **rest item** —
   which is a child of the item that contains those bytes in the image, has the same `type` as the item it
   continues (and a different `place`, or the invariant above refuses the tree), has `header` 0, `body` the whole
   continuation, no `tail`, no `alignment`, no `inner`, no `packing` and no children, has a `place` of one range in
@@ -389,25 +409,26 @@ carries `number`, and a type that has subtypes always carries `subtype`.
   item has **exactly one** rest item continuing it; a second one refuses the stream. `continues` must fit an item
   exactly (no fallback); the item named by `continues` has an `inner` and no `packing`, and the same `type` as the
   rest item. A cycle of `continues` is impossible under these rules — a rest item has no `inner`, so no rest item
-  can be named — and a reader may still refuse one defensively. Beyond exact fit and these conditions, `continues`
-  is a writer assertion that readers cannot verify. Pointing and the fallback work on `place` only; `image_ranges`
+  can be named — and a reader may still refuse one defensively. Once `continues` is resolved, readers need not
+  check the `image_ranges` values calculated from it. Pointing and the fallback work on `place` only; `image_ranges`
   maps items back to image bytes and is not used to find them. **A writer that cannot represent a continuation as
   a rest item** emits the item without `inner`, without the children that lie in the continuation,
-  and with a `message` saying what was left out; the item then reads as an ordinary contiguous item.
+  and with a `message` of level `warning` and code `items-left-out` saying what was left out; the item then reads as an ordinary contiguous item.
 
 ### The data file
 
-The image as it is, and behind it the data of each `inner`, in the order of the items, without anything between
+The image as it is, and behind it the data of each `inner`, in the order of the item lines, without anything between
 them; the last `inner` ends exactly at `data.size`. When `data` is named and no `inner` exists, `data.size` must
-equal `image.size`.
+equal `image.size`. These data-file rules also apply to a `tree` with a `problem` that names `data`: a wrong or
+missing file refuses it, and with no items `data.size` is `image.size`.
 
 - An `at` is classified by the space of its place's **last** range, not by its numeric value: an item whose last
   range lies in the image has its `at` in the image (an extent-0 item at exactly `image.size` belongs to the
   image); every other `at` lies in the `inner` named by the ranges before the last — unpacked or joined data.
-- **Every range of a `tree` lies within its own coordinate space**, under the one convention stated verbatim in
+- **Every range of a `tree` lies within its own coordinate space**, under the one convention of
   [Places](#places) — **a range lies within a space of size S when `at` ≥ 0 and `at` + `size` ≤ S**, an empty
   range included, at `at` = S too —: the first range of a `place` within
-  within the image (size `image.size`, by the convention above), each further range within the size of the `inner` that the ranges before it name through the
+  the image (size `image.size`, by the convention above), each further range within the size of the `inner` that the ranges before it name through the
   tree structure (never a place lookup — see [Places](#places)), `image_ranges`
   within the image, and `inner` ranges and item extents within the declared data-file layout — the real data file
   when `data` is named, otherwise the layout implied by the contiguous `inner` ranges behind the image. A range
@@ -422,8 +443,9 @@ equal `image.size`.
   file in place. The data file of a stream file named N lies beside it, named N.data unless the
   writer named it otherwise (`--data FILE`); a stream written to standard output has no default data-file name —
   the writer names it with `--data FILE` — and a stream read from a pipe has none unless the reader is given one.
-  The name is a convention, not the binding. At most one stream per stream file, and at most one stream per
-  pipe, may carry `data`. The data file
+  The name is a convention, not the binding. A stream that carries `data` is refused when an earlier stream
+  in the same stream file or pipe, refused or not, already carries `data`; a first stream without `data` does
+  not prevent a later one from carrying it. The data file
   must be a regular file — checked WITHOUT blocking (stat/lstat before the open, or a non-blocking open followed
   by `fstat`: opening a FIFO must never wait for a writer), with `fstat` confirming after opening — and all reads from it are bounded at the declared
   `data.size` — a short read, or any byte beyond it, refuses the stream. A data file that no stream names is
@@ -431,8 +453,8 @@ equal `image.size`.
   refused.
 - When `data` is present, the reader refuses the stream if the data file is missing, has another size or hash, if
   the first `image.size` bytes of it do not hash to `image.sha256`, or if the `inner` ranges are not exactly
-  contiguous behind the image in the order of the items, ending exactly at `data.size`. Hashing is done streaming,
-  never by slurping the file. When no `data` is present, every `at` is the one it would have in the data file, and
+  contiguous behind the image in the order of the item lines, ending exactly at `data.size`. A reader hashes a large file in parts,
+  or reads it whole and hashes those bytes; the rule above holds in both cases. When no `data` is present, every `at` is the one it would have in the data file, and
   ranges beyond the image are hypothetical: contiguity is checked against the declared layout, taking the end of
   the last `inner` as the implicit `data.size` — itself capped like `data.size` — and bytes cannot be checked.
   Readers never allocate or map from declared sizes without a verified data file.
@@ -458,10 +480,9 @@ findings fall back, changes are refused.
 
 This item has 686 bytes at the offset 100 of what the section at the offset 120 of the image is unpacked to.
 
-**Bounds, per range in its own coordinate space.** One convention everywhere, stated verbatim in all three
-places (here, the data-file section and the refuse list): **a range lies within a space of size S when `at` ≥ 0
+**Bounds, per range in its own coordinate space.** One convention everywhere: **a range lies within a space of size S when `at` ≥ 0
 and `at` + `size` ≤ S** — the whole half-open range, so an empty range is within any space, including at
-`at` = S. In a `tree`: the first range of a `place` lies within within the image (size `image.size`, by the convention above); each further range
+`at` = S. In a `tree`: the first range of a `place` lies within the image (size `image.size`, by the convention above); each further range
 lies within the size of the `inner` that the ranges before it name through the tree structure (never a place
 lookup — see above); an `inner` range and every item's `at` and
 footprint lie within the data file — the real one when `data` is named, otherwise the layout implied by the
@@ -470,8 +491,7 @@ contiguous `inner` ranges behind the image; `image_ranges` lie within the image;
 `tree` (`findings`, `outcome`, `run`, `changes`, a message): when the stream names an image, the first range lies
 within the image (size `image.size`, by the convention above); further ranges are only checked as valid numbers — a finding may point into data the
 reader did not unpack, and what fits no item goes to the fallback, or refuses the list in `changes`. A range
-beyond its bound refuses the stream. This bound is stated identically here, in the data-file section and in the
-refuse list.
+beyond its bound refuses the stream. This bound is stated here and in the data-file section; the refuse list references this one.
 
 ### Pointing to an item
 
@@ -481,13 +501,19 @@ Every line that points to an item does it with the same object:
 |---|---|
 | `place`, `type` | always there. An item and the one around it can have the same place, but not the same type too |
 | `guid` | writer guidance: include it whenever the item has one. Readers match on `guid` only when the pointing object carries it |
-| `path` | a hint for people only; readers ignore it, and it can be missing |
+| `path` | a hint for people only; readers ignore it, and it can be missing. It must have the Path form but need not begin with 0; readers ignore its value, so a wrong one changes nothing |
+
+When a stream names an image or the reader was given one for it, a reader that holds a tree compares that
+image's `sha256` and `size` with the `image` of the tree's `start`, without needing image bytes. On a mismatch
+the tree is not a tree of the image, and the no-tree rule applies.
 
 If `start` names an image, the reader has already compared it before reading any further line (see Start and end)
-and refuses on mismatch, in every content; a reader without the image has already refused the stream or accepted
-it unverified, as Start and end states. Then it looks for the item with this place, this type, and this GUID if
-the pointing object carries one. At most one item fits, by the invariant of [Items](#items); a reader that has no
-tree of the image refuses a `findings`, `outcome` or `run` stream whose lines point to items. **Fit checks on a
+and refuses on mismatch, in every content. A reader that looks for items then looks for the item with this place,
+this type, and this GUID if the pointing object carries one. A rest item counts as an item of its own in every
+search: a GUID that both parts of a file have fits two items. At most one item fits, by the invariant of
+[Items](#items); a reader that looks
+for items and has no tree of the image refuses a `findings`, `outcome` or `run` stream whose lines point to items. One
+that only reads or re-saves the stream looks for none, and needs no tree. **Fit checks on a
 `changes` stream are made at read time whenever the reader holds BOTH the tree AND the image of the image the
 stream names — or was given both for a stream that names none** — and a fit failure refuses the stream; a reader
 holding only one of the two accepts the stream without fit checks (this state-dependence is listed in [Decisions](#decisions)); a
@@ -501,21 +527,32 @@ reader that applies the list needs the tree and the image either way and checks 
   **and the last pointed range lies inside the candidate's last range** (ranges are half-open `[at, at+size)`; an
   empty range is contained when its `at` lies within the candidate's range, ends included). If no candidate qualifies,
   the reader drops the last range of the pointed place and tries again, down to one range. The root always fits a
-  single range that lies in the image, so the fallback always ends with an item — the retry never exhausts. Among the candidates it takes the one with the smallest size of **its own**
-  last range (the candidate's place), then the one that comes last in the order in which the item lines appear in
-  the reader's tree (parents before children, siblings in row order). The fallback ignores type and GUID: the line
+  single range that lies in the image when a reader looks for items and has both the tree and the image of the
+  image named by the stream, so the fallback always ends with an item. When the stream names no image and the
+  reader holds none for it, a
+  pointing object is not resolved: its first range is unbounded (as [Places](#places) states), and the stream is
+  refused at `end` where an image was required. Among the candidates it takes the one with the smallest size of **its own**
+  last range (the candidate's place), then the one that comes last in the order of their paths, compared row by
+  row as numbers. The fallback ignores type and GUID: the line
   is about something in that item, and can so point to a few bytes in it. Readers bound the fallback's work as
   they see fit (100,000,000 candidate checks per stream is the recommended bound; one check is one (pointed
   place, candidate item) containment test at one retry level). This is an implementation-defined resource bound,
   not a refusal criterion: any refusal threshold here would depend on the reader's own tree, which the agreement
   guarantee forbids — see [Decisions](#decisions).
+  At the bound, a reader that looks for items and has both the tree and the image of the image named by the
+  stream answers with the root item for that line — the fallback's last resort — and may record a warning; the
+  bound itself remains implementation-defined. A `findings`, `outcome` or `run` stream that points to an item
+  and names no image is refused anyway.
 - **Messages in a tree** are written by a program that has the tree itself. One that carries `item` must fit that
   item exactly and come behind it; the fallback does not apply to them, and a message about an item that no item
   fits exactly, or that comes before its item, refuses the stream. One without `item` is a general note and may
   stand anywhere in the stream.
-- **Changes:** the item has to be there exactly. If none fits, or more than one fits, the whole list is refused —
+- **Changes:** the item has to be there exactly. If none fits, or another number than `which` says (one without
+  it, any but zero with `all`), the whole list is refused —
   with the one exception of a `patch` by GUID without `which`, below. Fitting items are counted in the order of
-  the items in the reader's tree (row order) for `which`.
+  their paths, compared row by row as numbers, for `which`. **The items of all changes are looked for in the image as it
+  was before the first change, and apply-time fit checks use that same image and tree.** The patch byte-state
+  rule is in [Changes](#changes).
 
 ## Messages
 
@@ -524,7 +561,7 @@ A `message` always carries `level`, `code` and `text`.
 | Field of `message` | What it is |
 |---|---|
 | `level` | `info`: a fact, nothing is wrong. `warning`: something unusual, unknown, or that can't be checked. `error`: data that contradicts itself or its format; a fixed name |
-| `code` | says which message it is, such as `VOL-012` (see `common/messages.md`) or `no-version`. It is fixed for the program that wrote the stream, and other programs can use the same one for something else. A reader acts on a code only together with a `program` name it knows; the codes of other programs are text for people |
+| `code` | says which message it is, such as `VOL-012` (see `common/messages.md`) or `no-version`. It is fixed for the program that wrote the stream, and other programs can use the same one for something else, except `items-left-out`, which every program writes with the same meaning: something that belongs in the stream is missing. A reader acts on a code only together with a `program` name it knows, except that it acts on `items-left-out` in every program; the codes of other programs are text for people |
 | `text` | |
 | `item` | what it is about, if it is about one item |
 | `module` | only in a `run`: the `id` of the module instance the message is about, when several modules share one item |
@@ -533,8 +570,7 @@ A finding of any program is such a line. It can be in every content but `changes
 
 ## Changes
 
-A line `change` does what a line of a list of changes does. Both forms have the same semantic outcome except
-where `changelist.md` and this text still differ pending their update — a change
+A line `change` does what a line of a list of changes does. Both forms have the same semantic outcome: a change
 that fits nothing (except a GUID patch without `which`, which is skipped with an info remark) or a count that
 doesn't match means the list changes nothing and the problem is reported; in
 UTEF a reader that holds the tree AND the image refuses the stream and says why (fit checks are made at read
@@ -542,14 +578,13 @@ time whenever the reader holds the tree of the image the stream names — both a
 meaningless without the right image; a reader holding only one of them accepts without fit checks, as
 [Pointing](#pointing-to-an-item) and [Decisions](#decisions) state), in a text list the builder reports a problem of
 the line and changes nothing. The rules of application are in `changelist.md` and are imported into this text
-below. Until `changelist.md` and the implementations are updated, this text is the definition for UTEF readers.
-The remaining alignment is:
-the GUID patch that fits nothing is told in a note, a `find` that matches nothing likewise, all places are
-found first and written from the first to the last, `at` finds each item that begins there, GUID `18` finds
-freeform sections too, a line feed ends a line (`changelist.md` still says "line ends of any
-  system" and is to be updated with the code), and `O:` is in hex from behind the header. The `O:` offset base
-and radix are settled here for UTEF — the body behind the header, hex in text lists — and `changelist.md` is to
-document them with the code update.
+below. In both forms, a GUID patch that fits nothing and a `find` that matches nothing are reported in a
+`remark` of level `info`, with `line` when the builder knows the list line and without `line` when the remark
+concerns the whole list. The generic `note` of `changelist.md` maps to a UTEF `remark`, never to the kind
+`note`. All places are found first and written from the first to the last, `at` finds each item whose `place`
+is a single range that begins there, GUID `18` finds freeform sections too, a line feed ends a line, and `O:`
+counts from behind the header,
+in hex in text lists.
 
 A `change` always carries `kind`, `do` and `item`.
 
@@ -613,6 +648,9 @@ the six forms below (`which` only on the first five); a mixture such as `{"guid"
   verifies it again; holding the file open alone does not suffice where in-place modification is possible); if it
   cannot do that, it refuses `file` payloads and allows only `bytes`. Writers should put larger payloads into pinned files rather than `bytes` — advice, not a rule; the
   line limit is the bound.
+- **Payload file failures:** a payload file that cannot be read, whose pins do not match, or whose actual size is
+  more than 4,294,967,296 bytes ends with `exit` `wrong-file`. A mistake in the pin's shape or value, including
+  pins with `bytes` or a declared size above 4,294,967,296, remains `wrong-list`.
 - **`patches`** is a list of `{"find","write"}` for `P:` and `{"offset","write"}` for `O:`, at most 64 patches per
   change and 4096 per stream. `offset` is a decimal number counted in the body of the section — "the section's
   data" means this body — from its first byte behind the header; text lists write it in hex with the same base.
@@ -620,10 +658,10 @@ the six forms below (`which` only on the first five); a mixture such as `{"guid"
   stands for one hex DIGIT, half a byte (`4.` is one byte whose lower digit is free, `..` one free byte), as
   patch files have always worked and `changelist.md` has it. `.` in `find` and `write` stands for any digit, or
   for one that stays as it is; in an `O:` `write`, and in the bytes of a `write` beyond its `find`, a `.` keeps
-  that digit of the byte at that place as the writes before it left it (the pre-patch body for the first write).
+  that digit of the byte at that place as the writes before it left it (the original body for the first patch).
   In the find-portion of a `P:` `write` (its first as many bytes as `find` has), a `.` keeps the digit of the body
-  byte at that offset at the moment that match is written — after any earlier overlapping writes; the match
-  itself was found on the pre-patch body.
+  byte at that offset at the moment that match is written — after any earlier overlapping writes; the matches
+  of a patch are looked for in the body as the patches before it left it, before this patch writes anything.
   **Application:** a `P:` patch
   looks for its `find` in the section's body — a match lies entirely within the body; one that would extend past
   its end does not match — and writes `write` over **every** place that fits — all matches,
@@ -631,11 +669,17 @@ the six forms below (`which` only on the first five); a mixture such as `{"guid"
   patch writes at `offset` in the body. Both
   write into the body only, never into the header or tail; a `write` may be longer or shorter than its `find` and
   overwrites, so the size of the section stays, and neither may write past the end of the body. A `find` that fits
-  nowhere is no mistake: the line gets a `remark` of level `info` in the outcome and the rest is applied. The
-  patches of a section apply in the order of the list, each seeing what those before it wrote, and the checksum of
-  an ACPI or Video BIOS table in the section follows if it was right before, updated by the table format's own
-  rule (for ACPI, the sum of all bytes of the table stays 0 modulo 256, adjusting the checksum field) — older
-  lists that patch the checksum too go on working. Bounds are checked when the change is applied, not when the stream is read, and **a patch
+  nowhere is no mistake: the line gets a `remark` of level `info` in the outcome, with `line` when the builder knows the list line, and the rest is applied. The
+  patches of a section apply in the order of the list. A patch sees the original body and what earlier patches
+  of the list wrote, never the data of a `replace`. A section is changed by its patches or by another change,
+  not by both, and the same holds for every item: a `replace` or `remove` of an item can't be done together
+  with another `replace` or `remove`, or with a `patch`, of the same item or of one that lies in it, in either
+  order: `wrong-list`. A `keep` of an item can't be done together with a `remove` of the same item, or with a
+  `replace` or `remove` of one that it lies in: `wrong-list` too. A `patch` that changes
+  no byte, as it fits nowhere or writes what is there already, doesn't count. After the last one the builder
+  corrects the checksum of
+  an ACPI or Video BIOS table in the section, as
+  [Checksums of tables](#checksums-of-tables) says. Older lists that patch the checksum too go on working. Bounds are checked when the change is applied, not when the stream is read, and **a patch
   that would write past the end of the body refuses the whole list at apply time: the builder applies nothing and
   writes an outcome with `exit` `wrong-list` and a `remark` of level `error` per failing line**. A `find` longer
   than 4096 bytes is refused at read time, and total `find` bytes per stream are capped at 1 MiB, also at read
@@ -644,9 +688,10 @@ the six forms below (`which` only on the first five); a mixture such as `{"guid"
   byte-comparisons; this cap needs the tree and the image, so it is checked **only at apply time**: a list that
   would exceed it is not applied, and the builder writes an outcome with `exit` `wrong-list`. Implementations
   should use an efficient searcher; the cap bounds the work any conforming searcher must do.
-- **`which`** is a field of the item object, allowed exactly on the five forms below and refused anywhere else
-  — a pointing-object item never carries it, because its `type` already disambiguates:
-  `"2/3"` for the second of three, or `"all"`. Without it exactly one item has to fit; with `N/M` the number of
+- **`which`** is a field of the item object of a `change`, allowed exactly on the five forms below and refused
+  anywhere else in `changes` — a pointing-object item never carries it, because its `type` already disambiguates.
+  In a pointing object of any other content it is an unknown field and is skipped under the ordinary skip rules.
+  Its values are `"2/3"` for the second of three, or `"all"`. Without it exactly one item has to fit; with `N/M` the number of
   fitting items must be exactly M; with `all` any number but zero. A count that doesn't match, or zero fitting
   items, refuses the whole list — with the one exception below.
 
@@ -661,14 +706,16 @@ The `item` of a change is one of these (`which` may be added to the first five):
 | `microcode` CPU ID | `{"microcode"}`, such as `"0x906ea"` |
 | any item, by place | a [pointing object](#pointing-to-an-item); its `path` is a hint only |
 
-**What the forms select.** `{"guid"}` is a `file` with this GUID. `{"guid","number"}` is a section of this type
-whose nearest file above it has this GUID, however deep it lies in it, or a freeform section (number 24) with this
-GUID of its own; `changelist.md` gives GUID type lines the same meaning (GUID `18` finds freeform sections
-too), so conversion maps directly in both directions.
-`{"volume"}` is a volume whose extended header has this GUID. `{"region"}` is a region with this name — `region` values in UTEF are lower-case fixed names, and converters
-lower-case on conversion (text lists are case-insensitive). `{"microcode"}` fits an item whose `microcode` field is equal — checked at read time like the other forms,
-with the same rules for `which`. AMD has two forms of the ID: the field holds the short one (such as `"0xa210"`),
-and a change can give the long one (such as `"0xa20f10"`) meaning the same updates; from short to long:
+**What the forms select.** `{"guid"}` selects files only. `{"guid","number"}` selects a section of this type
+whose nearest file above it has this GUID, however deep it lies in it. When `number` is 24 (`18` in a text list),
+a freeform section with this GUID of its own in any file also fits; `changelist.md` gives GUID type lines the
+same meaning, so conversion maps directly in both directions.
+`{"volume"}` is a volume whose extended header has this GUID. `{"region"}` is a region with this name — `region` values in UTEF are fixed names, and a
+text list has the names that UEFITool shows. Converters match region names case-insensitively, except for four
+explicit renames, not case folds: `DevExp1` is `dev-exp1`, `DevExp2` is `dev-exp2`, `10GbE1` is `tgbe1`, and
+`10GbE2` is `tgbe2`. These four mappings are exceptions to case-insensitive matching. `{"microcode"}` fits an item whose `microcode` field is equal — checked at read time like the other forms,
+with the same rules for `which`. AMD has two forms of the ID: only the change can have the long form (such as
+`"0xa20f10"`), while the field in the tree always has the short one (such as `"0xa210"`); from short to long:
 `((id >> 8) << 16) | 0xf00 | (id & 0xff)`. This holds for `amd-microcode` only. Only the header counts: the
 processors an Intel update lists in its extended signature table are neither in the field nor found by a change.
 A bare `{"path"}` is not an item of a change: a path
@@ -676,35 +723,41 @@ holds only for the writer's own tree, so a change names an item by place and typ
 the GUID-, volume-, region- and microcode-based changes need none.
 
 - **A `patch`** is for sections only: its `item` is a GUID with `number`, or a pointing object of a section; any
-  other item refuses the list. With a GUID and without `which` it is applied to every section that fits, as in a
-  text list. That can be none, as one list can be for several images: then the line is skipped, with a `remark` of
-  the level `info` in the outcome, and the rest of the list is applied. This is the only change that may fit
-  nothing; **a GUID patch without `which` that fits several is applied to all of them**. Every other change that
+  other item refuses the list. A patch line without `2/3` or `all` is the exception: it changes every section
+  that fits, and none is no mistake. In UTEF this is a GUID patch without `which`; with `2/3` or `all`, the
+  ordinary `which` rules apply, so zero fits refuses the list. This is the only change that may fit nothing:
+  then the line is skipped, with a `remark` of level `info` in the outcome, with `line` when the builder knows
+  the list line, and the rest of the list is applied. **A GUID patch without `which` that fits several is
+  applied to all of them**. Every other change that
   fits no item, or more than one without `which`, refuses the whole list. **A `patch` with a pointing-object item has no text-list
   form: converters refuse the conversion with a remark** rather than re-expressing it as GUID type plus `which`.
 - **A builder that refuses a list** — at read time or at apply time — applies nothing and writes an outcome
-  with `exit` `wrong-list`, with a `remark` of level `error` per line it could read that refused.
-- **A list file that contains more than one `start` line** — counted once, normatively, as a line that legally
-  begins a stream under the classification of [Streams](#streams) (framing-valid, within the line and depth
-  limits, token-valid, `kind` exactly `start`, in a legal position) — is
-  refused as a whole (`exit` `wrong-list`): no `list` hash could name it. **For a changes list file this list
-  rule takes precedence over the per-stream leading/trailing rules of [Streams](#streams):** the whole file is
-  refused, not just the region after the first violation. Lines behind the `end` that are no `start` are the refused trailing region; the outcome notes it (the
-  note carries no `line`), and the list before them is applied.
-- **A list that wasn't finished** is refused: its line `end` has an `exit` other than `done` — and a `problem`
-  line in a `changes` stream always makes it unfinished, so it is refused too. An `end` without
-  `exit` means the list is complete; an `exit` of `done` in a `changes` end is refused as another form, and an
-  `end` carrying `exit_code` without `exit` refuses the stream.
+  with `exit` `wrong-list`, or `wrong-file` if the reason is a payload file that can't be read or isn't the one that its
+  pins name, with a `remark` of level `error` per line it could read that refused.
+- **A list that contains more than one `start` line** — in a file or a pipe, with each `start` counted
+  normatively as a line that legally begins a stream under the classification of [Streams](#streams)
+  (framing-valid, within the line and depth limits, token-valid, `kind` exactly `start`, in a legal position) —
+  is refused as a whole (`exit` `wrong-list`): no single list is meant, and nothing is applied. **For a
+  changes list this rule takes precedence over the per-stream leading/trailing rules of [Streams](#streams):**
+  the whole input is refused, not just the region after the first violation. Lines behind an `end` that are no
+  `start` are the refused trailing region; the outcome says so in a `remark` of level `info` without `line`,
+  and the list before them is applied.
+- **A list without an `end`, or with a `problem` line, wasn't finished and is refused.** A `changes` end
+  carries neither `exit` nor `exit_code`; either field refuses the stream.
 - **Back into a text list:** a change with a pointing object whose place is in the image becomes `at` with the
-  offset and, when several items begin there — items whose place's first range has `at` equal to that offset —,
+  offset and, when several items begin there — items whose `place` is a single range that begins at that offset —,
   a `which` **in the text line** naming the pointed one among them
   (computed from the converter's own tree — the UTEF item itself never carries `which`); one whose place reaches into unpacked or
   joined data becomes `item` with its path from the converter's own tree. The GUID-, volume-, region- and
-  microcode-based changes map directly, and `start.image` becomes an `image` line, its `size` taken from the
-  converter's own image file. A text `at` or `item` line is converted into UTEF by resolving it against the
+  microcode-based changes map directly, and `start.image` becomes an `image` line with its `sha256` alone, as the
+  text form has no size; on the way back, `size` comes from the converter's own image file or, when it has no
+  image file, its tree's `start.image`. The image file or tree must have the SHA-256 of the list's `image` line,
+  if there is one; a list without an `image` line gets both hash and size from there if one of its changes needs
+  them. If the required image identity is absent or differs, conversion is refused with a remark. A text `at` or
+  `item` line is converted into UTEF by resolving it against the
   converter's tree of the image named in the list, the `which` being consumed by that resolution; an `at` line
-  that fits several items without `which`, a text `at`/`item` line whose `which` is `all` or whose count does not
-  match (refused with a remark — no single UTEF item can represent it), a pointing object that fits no item exactly in the converter's tree,
+  that fits several items without `which`, a text `at`/`item` line whose count does not
+  match (one with `all` becomes a change for each item that fits), a pointing object that fits no item exactly in the converter's tree,
   or any conversion with no tree available, is refused with a remark.
   Text lines that a text reader skips (a GUID line without patches) are dropped with a remark, and a malformed
   patch is dropped with a remark while the other patches of its line are kept, as the text form reads them.
@@ -716,44 +769,67 @@ the GUID-, volume-, region- and microcode-based changes need none.
   otherwise a `file` naming the sidecar with its `sha256` and `size` as pins.
   Pins do not survive the text form, and converters say so; rewrites preserve `x-` fields and unknown `subtype`
   and `packing` names verbatim — taking them as `unknown` is interpretation only, not a rewrite. Byte, address and patch
-  hex strings are lower-case in UTEF (GUIDs stay capital); text hex digits and region names are case-insensitive,
-  and converters write upper-case hex in text lists. For a list read from a pipe, the `list` hash is of the exact bytes
-  read; for a list given as single command-line words, it is of the unambiguous encoding defined in
+  hex strings are lower-case in UTEF (GUIDs stay capital); text hex digits are case-insensitive, and region names are case-insensitive except for the four explicit mappings above,
+  and converters write upper-case hex in text lists. For a text list read from a pipe, the `list` hash is of the exact bytes
+  read through the line feed where reading stopped; for a list given as single command-line words, it is of the unambiguous encoding defined in
   [Outcomes](#outcomes) — the words behind the program's name, without the image and without `-o`/`--output` and
   its operand (each word as its UTF-8 bytes preceded by its byte length in decimal and a colon) — and the
   base folder for their `file` names is the working
   directory; a writer that cannot compute the hash leaves `sha256` out.
 
+### Checksums of tables
+
+A builder keeps the checksum of two kinds of tables right when a `patch`, or a `replace` with `part` `body`, changes
+the section that has the table as an item in it. It does so only if
+
+- the bytes that the checksum covers added up to 0 modulo 256 before the change, with the checksum among them, and
+- the new bytes hold a table of the same kind at the same place, by the conditions below.
+
+Then the checksum gets the value with which these bytes add up to 0 modulo 256 again, whatever the change wrote
+there. There is no other start value. In all other cases the checksum stays as the change leaves it: many tables are
+wrong already as their vendor made them. All numbers are little-endian, and all offsets count from the start of the
+table.
+
+| Table | What makes it one | Checksum | Bytes that it covers |
+|---|---|---|---|
+| ACPI | It fills the section. Four characters out of `A`-`Z`, `0`-`9` and `!`, then its size in 32 bits, which is that of the whole body, and isn't there a second time at offset 8. `FACS` has no checksum | the byte at 9 | all of the table |
+| Video BIOS | `$VBT`, then the name of the platform in 16 characters, which isn't empty. The table's size is in 16 bits at 24, and at 28 is the offset of its data in 32 bits, which begin with `BIOS_DATA_BLOCK ` and lie in the table | the byte at 26 | as many bytes as the table's size says |
+| Video BIOS in a block | A block of 4096 bytes that begins with `F0 F6 50 97`, and has the name `VBT` at 16, filled up with zeros. The table begins at 32 in it | the byte at 26 of the table, which is at 58 in the block | all of the block |
+
+One exception: if the change leaves 0 in the checksum of an ACPI table, and it was something else before, it stays 0.
+Firmware fills in the checksum of a table that comes with none.
+
 ## Outcomes
 
 An outcome points to the items of the image as it was before the changes. With `exit` `refused` it carries one
 `refusal` line or more, one for each thing that stands against the image (two changes that both lack room give
-  two lines, both `reason` `build` with `error` `no-room`), and may carry questions beside them. Its
-`start` carries `list` whenever any line carries `line`. A `list` of form `"utef"` refers to a file with exactly
-one stream: the `sha256` is of that stream's bytes from its `start` up to and including the line feed of its `end`
-line, and `line` numbers count within it; a writer never writes form `"utef"` for a list file that contains
-more than one `start` line **as counted in Changes** (a line that legally begins a stream under the [Streams](#streams)
-classification), and a reader that holds the list refuses the outcome on that same count; form `"utef"` names a file — a list read from a pipe has form `"text"`. For form `"text"` the hash is
-of the whole file, of the exact bytes read for a piped list, or — for a
-list given as single command-line words — of an unambiguous encoding of **the words behind the program's name,
-without the image operand (the first non-option word after the program name) and without `-o`/`--output` and
-its operand** (every other word, flags included, is hashed):
-each word as its
-UTF-8 bytes preceded by its byte length in decimal and a colon, concatenated in order (so `"ab"`, `"c"`
-hashes the bytes `2:ab1:c`). A reader that holds the list refuses the outcome on a
-hash mismatch; one that does not hold it, or whose `list` carries no `sha256`, accepts the `list` unverified.
+two lines, both `reason` `build` with `error` `no-room`), and may carry questions beside them. Its
+`start` carries `list` whenever any line carries `line`. A `list` of form `"utef"` refers to the list input,
+whether it came from a file or a pipe. For form `"utef"`, more than one `start` line, **as counted in Changes** (a line that legally
+begins a stream under the [Streams](#streams) classification), refuses the outcome when the reader holds the list.
+With `sha256`, the list has to have one whole stream with this hash: the stream's bytes from its `start` up to and
+including the line feed of its `end`, whether the input came from a file or a pipe, and `line` numbers count
+within that stream, or from the first line of the input when there is no whole stream. Without `sha256`, nothing
+more is compared. A builder leaves `sha256` out if the list has no whole stream, because it was cut off or its
+first line is no `start`; a reader must not refuse a right outcome for that reason. For an input with more than
+one `start` line, the builder writes the form `"text"` with the hash of the whole input, as no single list is
+meant. For form `"text"` the hash is of the whole file, or of the exact bytes read through the line feed where reading
+stopped for a list from a pipe. For a list given as single command-line words, the hash is of an unambiguous
+encoding of **the words behind the program's name, without the image operand (the first word behind it that is
+neither an option nor the operand of one) and without `-o`/`--output` and its operand** (every other word, flags
+included, is hashed): each word as its UTF-8 bytes preceded by its byte length in decimal and a colon, concatenated
+in order (so `"ab"`, `"c"` hashes the bytes `2:ab1:c`). A reader that does not hold the list accepts it unverified.
+A reader that holds it applies the rules above: for form `"utef"`, the start-count rule always and the hash when
+present; for either form, no `sha256` means no hash comparison.
 
 | Kind | Fields | What it is |
 |---|---|---|
-| `remark` | `level`, `text`, `line`, `items` | something about a line of the list or about the list as a whole: `level` is `info` (something skipped) or `error` (a mistake) — `warning` is not allowed on a `remark` and
-refuses the stream; always carries `level` and `text`; `line` only when about one line; `items` is a list of pointing objects |
+| `remark` | `level`, `text`, `line`, `items` | something about a line of the list or about the list as a whole: `level` is `info` (something skipped) or `error` (a mistake) — `warning` is not allowed on a `remark` and refuses the stream; always carries `level` and `text`; `line` is present when the remark concerns one known list line and absent when it concerns the whole list, including a trailing-region remark; `items` is a list of pointing objects |
 | `resolved` | `line`, `items` | the items that a line of the list means; appears exactly for list lines that resolved to at least one item (a writer rule; readers holding the list and tree may check it), and then always carries `line` and `items`, a list of pointing objects — a skipped line carries only a `remark` |
-| `refusal` | `reason`, `error`, `missing`, `tried`, `in_the_way`, `ways_out` | why the image can't be saved; always carries `reason`; one for each thing that stands against the image, several allowed with `exit` `refused`; `missing` is a count number |
+| `refusal` | `reason`, `error`, `missing`, `tried`, `in_the_way`, `ways_out` | why the image can't be saved; always carries `reason`; one for each thing that stands against the image, several allowed with `exit` `refused`; `missing` is a count number and may be 0 |
 | `question` | `risk`, `text`, `allowed`, `items` | what only the user can decide; always carries `risk`, `text` and `allowed` |
 | `note` | `text`, `item` | anything else worth knowing; always carries `text` |
-| `log` | `result`, `text`, `item`, `causes`, `written`, `packed_size` | what the build did, if the log was asked for; always carries `result` and `text`; `causes` is a list of pointing objects, `written` ranges of the new image checked against `new_image.size` whenever `new_image` is present — without `new_image`, `written` refuses the stream — `packed_size` a count number, the size of the whole item, with its header, after its data was packed again —
-present exactly when the item's data was packed again in this build, and then always above 0; missing otherwise,
-never 0 |
+| `log` | `result`, `text`, `item`, `causes`, `written`, `packed_size` | what the build did, if the log was asked for; always carries `result` and `text`; `causes` is a list of pointing objects, `written` ranges of the new image checked against `new_image.size` whenever `new_image` is present — without `new_image`, `written` refuses the stream — `packed_size` a whole number from 1 to 2^53 - 1, the size of the whole item, with its header, after its data was packed again — present exactly when the item's data was packed again in this build, and then always above 0; missing otherwise, never 0 |
 
 - **`line`** counts from 1. In this format the line `start` is one; for a list given as command-line words every
   word is line 1 (the whole list is one line); in a text list every line of the file counts,
@@ -791,7 +867,7 @@ A run carries at most one `state` line.
 |---|---|---|
 | `module` | `id`, `role`, `item`, `text`, `wanted_for` | a driver that ran; always carries `id` and `role`. `role` is `main` or `needed`; `wanted_for` is a GUID, only with `needed`. No two `module` lines share an `id` |
 | `call` | `module`, `what`, `guid`, `number`, `ending`, `status`, `status_name`, `address`, `reason` | how a call of the driver ended; always carries `module`, `what` and `ending`. `what` is `entry`, `notification` or `handler`; `notification` requires `guid`, and `handler` may carry `guid` (a handler registered by GUID); a notification that has no GUID (SignalEvent, CheckEvent, WaitForEvent, a timer) is reported as a `message` line, not a `call`; `ending` is `returned`, `loop`, `waits`, `fault`, `limit`, `reset` or `exit`. One that `returned` carries `status` (an Address-form hex string) and no `reason`, and `status_name` (a fixed name) only with `status`; any other `ending` carries `reason` and no `status`; both or neither refuses the stream. `address` is an Address-form hex string |
-| `interface` | `change`, `guid`, `module`, `provider`, `function`, `times` | what happened to a PPI or protocol; always carries `guid` and `change`. `change` is `installed`, `removed`, `found`, `called`, `missing`, `unmet`, `waited-for` or `stand-in`. `provider` is the driver it belongs to and must be named by an earlier `module` line; without one the emulator made it. `function` is a count number |
+| `interface` | `change`, `guid`, `module`, `provider`, `function`, `times` | what happened to a PPI or protocol; always carries `guid` and `change`. `change` is `installed`, `removed`, `found`, `called`, `missing`, `unmet`, `waited-for` or `stand-in`. `provider` is the driver it belongs to. When the field is present, it must be named by an earlier `module` line; without the field, the emulator made the interface. `function` is a count number |
 | `variable` | `module`, `guid`, `name`, `change`, `bytes` | the use of a variable; always carries `module`, `guid`, `name` and `change`. `change` is `read`, `missing`, `written` or `deleted`; `name` is Text and `bytes` may be empty |
 | `handler` | `module`, `how`, `guid`, `number`, `function` | an SMI handler that the driver registered; always carries `module`, `how` and `function`. `how` is `guid`, `any`, `software`, `sleep`, `io-trap`, `timer`, `gpi`, `power-button`, `standby-button` or `usb`, and `how` `guid` requires `guid`. `function` is an Address-form hex string |
 | `access` | `module`, `how`, `where`, `address`, `size`, `from`, `times` | an access of an SMI handler to memory outside of SMRAM (`where` is `outside`) or to the communication buffer (`buffer`), by the code at `from`; always carries all seven fields. `how` is `read`, `write` or `run`; `address` and `from` are Address-form hex strings |
@@ -828,42 +904,48 @@ The content-specific rules below apply to a content the reader supports; an unsu
     violations are content refusals and refuse only their own stream;
   - in a content the reader supports, a line has no `kind` field, has a `kind` the reader doesn't know, or has a
     `kind` that doesn't belong to the stream's `content` — unknown kinds are never skipped;
-  - its `format` is another one, or its `version` is not a positive integer, or is higher than the reader's;
+  - its `format` is another one, or its `version` is not a whole number from 1 to 2^53 - 1, or is higher than the reader's;
     lower versions are accepted, and each stream is read by the rules text and the schema of its own version;
   - it doesn't name the image where it has to, names an image whose hash/size differ from an image the reader
     holds for this stream (refused in every content, compared before any further line is read), or names an image
-    the reader does not hold at all and the reader looks for items or applies the stream (the image may be taken
-    from a matching data file's first `image.size` bytes);
+    the reader does not hold at all when the reader applies the stream or looks for an item on a line that points
+    to one. The image may be taken from a matching data file given for that stream or its tree, not from a `tree`
+    stream's data file for streams behind it in the same input;
+  - a `findings`, `outcome` or `run` stream whose lines point to items is read by a reader that looks for items but
+    has no tree of the image (a reader that only reads or re-saves looks for none and needs no tree);
   - a field that is always there is missing (the per-kind lists above), a field the kind lists (or that is always there) has another form than
     this text says — form checks apply to listed fields only; unlisted fields are skipped outside `changes` as
     stated —, one of the nine structural fields appears where its kind, `do` or content doesn't list it —
     this list is exhaustive: `data` only in a `tree` start and only together with `image`; `list` and `plan` only
     in an `outcome` start; `line` only on the outcome kinds that list it (`remark`, `resolved`); `new_image` only
     in an `outcome` end and exactly with `exit` `done` and no `plan`; `image` only in a `start`; `module` only on
-    run lines and run messages; `continues` only on rest items; `alignment` only on items and never on the root —
+    the run lines that list it (`call`, `interface`, `variable`, `handler`, `access`, `hob`, `service`) and on run
+    messages; `continues` only on rest items; `alignment` only on items and never on the root —
     every other field a kind doesn't list is skipped like an
     unknown one outside `changes`, and refuses the stream in `changes`; a stream carries a pre-release field name
     in its old position (the positions are enumerated in the version note above), whether or not the new name is
     also present; a value-conditional field appears where its condition does not hold (`name`
     with `guid` in an item, `number` in an item on a type other than `file` or `section`, `microcode` in an item on
     a type other than `intel-microcode` or `amd-microcode` or missing on those types, `guid` in an item on a
-    type other than `file`, `volume` or `section`, `guid` in a `handler` without `how` `guid`, `guid` in a `call`
+    type other than `file`, `volume` or `section`, `guid` in a `handler` without `how` `guid`, `number` in a `handler` with
+    `how` `guid`, `guid` in a `call`
     without `what` `notification` or `handler`, `subtype` in an item on a type that has no subtypes, `wanted_for`
     without `role` `needed`, `status_name` without
     `status`, `error` without `reason` `build`, `missing` without `error` `no-room` or `size-too-large`), an `end`
-    carries `exit_code` without `exit`, an `end` outside `changes` carries no `exit_code`, or a fixed value is
-    unknown and the field has no `unknown` value;
+    outside `changes` lacks `exit` or `exit_code`, an `end` in `changes` carries either of them, or a fixed value
+    is unknown and the field has no `unknown` value;
   - a **token rule** of [the JSON profile](#the-json-profile) is broken — in every token of the line, including
     inside skipped and `x-` fields (value rules apply to known fields only);
   - an item comes twice, before the one around it or out of the order of the rows; a `tree` carries no `item` line
     and no `problem` line;
-    the first item is not the root as defined above or carries `packing`, `inner` or `alignment`; rows begin above
-    0 or skip a row; two items have the same place and type, or two items with an `inner` have the same place; children overlap (footprints including declared
-    `alignment`), two children begin at the same offset, lie out of offset order, or lie in their parent's `header`
-    or `tail` instead of its body or
+    the first item is not the root as defined above or carries `packing`, `inner` or `alignment`; an item path doesn't begin with
+    the `0` of the root; rows begin above 0 or skip a row; two items have the same place and type, or two items with an `inner` have the same place; children overlap (footprints including declared
+    `alignment`), a child begins before the end of the one before it or at the same offset as that one, even when
+    one of them is empty (an empty child right at the end of a neighbour with bytes is accepted), children lie out
+    of offset order, or lie in their parent's `header` or `tail` instead of its body or
     `inner`, or a message of a tree comes before the item it is about; an item doesn't lie in the one around it,
     its `inner` is not contiguous behind the image in the
-    order of the items ending exactly at `data.size` (or at the implicit end when no `data` is named), a range
+    order of the item lines ending exactly at `data.size` (or at the implicit end when no `data` is named), a range
     reaches beyond its own coordinate space as [Places](#places) states, or its place isn't that of its bytes as
     [Items](#items) computes it; `image_ranges` appears where it isn't allowed, is missing where it is required,
     has more than two ranges, or is not in image order (strictly increasing `at`, non-overlapping); a joined item's
@@ -875,37 +957,37 @@ The content-specific rules below apply to a content the reader supports; an unsu
   - the data file is missing though `data` is named, is not a regular file, has another size or hash than `data`,
     its first `image.size` bytes don't hash to `image.sha256`, or a read from it is short or reaches beyond the
     declared `data.size`; `data` is named with no `inner` and `data.size` != `image.size`; a `plan` carrying any
-    value but `true`; or a second stream in the same stream file or pipe carries `data`;
-  - a line of a run is about a module or provider that no line before it has named, two `module` lines share an
+    value but `true`; or a stream that carries `data` when an earlier stream in the same stream file or pipe — refused or not — already carries `data`;
+  - a line of a run is about a module or provider, in a field that its kind lists, that no line before it has named, two `module` lines share an
     `id`, a `call` carries both or neither of `status` and `reason` as its `ending` requires, a `call` carries
     `number` without `what` `notification` or `handler` or lacks `guid` with `what` `notification`, a `handler`
-    lacks `guid` with `how` `guid`, a `code` line carries
+    lacks `guid` with `how` `guid` or carries `number` with `how` `guid`, a `code` line carries
     both or neither of `code_type` and `port`, a run carries a second `state`, an outcome whose `exit` is `refused`
     carries no `refusal`, one whose `exit` is `open-questions` carries no `question` with `allowed` false or carries
     a `refusal`, one whose `exit` is `done` carries a `refusal` or a `question` with `allowed` false, a `log`
-    carries `written` without `new_image`, an `end` outside `changes` carries no `exit`, `program` and
+    carries `written` without `new_image`, an `end` outside `changes` lacks `exit` or `exit_code`, `program` and
     `program_version` appear without each other, or a message of a tree is about an item
     that no item fits exactly;
-  - a `changes` stream whose `end` carries an `exit` other than `done` (the list wasn't finished) or that carries
-    a `problem` line;
+  - a `changes` stream whose `end` carries `exit` or `exit_code`, or that carries a `problem` line;
   - a `problem` line appears twice, not directly behind `start`, is followed by anything but `end`, or is present
-    while `end` carries no `exit` or `exit` `done`; a `tree` whose `end` carries an `exit` other than `done` and no
+    outside `changes` while `end` carries no `exit` or `exit` `done`; a `tree` whose `end` carries an `exit` other than `done` and no
     `problem` line; an outcome carries `line` without `list`, a `list` hash that mismatches the list the reader
-    holds, a `list` of form `"utef"` whose file holds several streams, or a `new_image` with a `plan` in `start`;
+    holds, a `list` of form `"utef"` whose input holds more than one `start` line, as [Changes](#changes) counts them, or a `new_image` with a `plan` in `start`;
   - in `changes`: anything unknown but fields that begin with `x-` — a kind, a field, a fixed value — a change
-    that fits no item or more than one (but not a `patch` by GUID without `which`: one that fits nothing is
+    that fits no item, or another number of items than `which` says, or than one without it (but not a `patch` by GUID without `which`: one that fits nothing is
     skipped, one that fits several is applied to all) — checked at read time whenever the reader holds BOTH the tree and the image,
-    as [Pointing](#pointing-to-an-item) states; a reader holding only one of the two accepts without fit checks —, a bare
-    `{"path"}` item, an `item` that is not exactly one
+    as [Pointing](#pointing-to-an-item) states; a reader holding only one of the two accepts without fit checks.
+    Apply-time fit checks use the image and tree as they were before the first change —, a bare `{"path"}` item,
+    an `item` that is not exactly one
     of the six forms, a `patch` whose item is not a GUID with `number` or a pointing object of a section, a patch
     object without `write` or with both or neither of `find` and `offset`, more than 64 patches in a change or
     4096 in a stream, a `which` on a pointing object or with another form than [Values](#values) says, pins next
     to `bytes` or without `file`, a `size` pin above 4,294,967,296 (read-time, the declared number), a `find`
     longer than 4096 bytes or total `find` bytes over 1 MiB (both read-time),
     a `file` that breaks the path rules or lacks its folder — and, in a reader that checks Unicode, a `file` that
-    is not in NFC or contains a Cf character; at apply time, a patch that would write past the end of the body or
-    total `P:` comparison work over 2^36 byte-comparisons — the builder applies nothing and writes an outcome
-    with `exit` `wrong-list`;
+    is not in NFC or contains a Cf character; at apply time, two changes that can't be done together, as
+    [Changes](#changes) says, a patch that would write past the end of the body, or total `P:` comparison work over 2^36
+    byte-comparisons — the builder applies nothing and writes an outcome with `exit` `wrong-list`;
   - a stream or line is beyond the read-time limits of [Limits](#limits). Pins are verified when the payload is opened, at the latest before any change is
     applied; a reader that never opens payload files does not refuse on pins. Work within the limits is not a
     refusal criterion; the apply-time caps of [Limits](#limits) bind only an applying builder, which writes an
@@ -962,15 +1044,23 @@ most 4,294,967,296 bytes each; at most 64 patches per change and 4096 per stream
 at most 4096 bytes; a `file` name of at most 255 UTF-8 bytes per segment and 4096 bytes in total. **Apply-time caps** (they need
 the tree and the image, so they bind only an applying builder, which writes an outcome with `exit` `wrong-list`
 when they would be exceeded): total `P:` comparison work per stream — the sum over (patch, section)
-applications of the size of the body searched times the length of `find` — at most 2^36 byte-comparisons, patch
-bounds against the body, and a `file` payload larger than 4,294,967,296 bytes (checked with `fstat` at open,
-before reading). Every
+applications of the size of the body searched times the length of `find` — at most 2^36 byte-comparisons and
+patch bounds against the body. Every
 line, including the last, ends with a line feed. Writers should put larger payloads into pinned files rather than
 `bytes` — advice, not a rule. **A writer never writes a stream that breaks a limit:** it shortens an over-long text
-by cutting it at a code-point boundary (after escape decoding, so the line stays token-valid) and appending `...`, and it leaves out the item that would exceed a limit **and every item after it
-in the stream** — so no row gap can appear, whatever the limit — with a `message` at the nearest written item above
-saying what was left out, and it truncates the data file at the end of the last remaining `inner`, updating `data`
-in `start` (hash and size) to match.
+by cutting it at a code-point boundary (after escape decoding, so the line stays token-valid) and appending `...`.
+Start and end need no special rule: their texts cannot get that long within the limits. In a `tree`, the first item
+that has no room and every item behind it are left out, so no row gap appears, with a `message` of level `warning`
+and code `items-left-out` at the nearest written item above. In `findings`, `run` and `outcome`, a writer leaves
+out either only the lines that have no room, or the first of them and everything behind it. What remains still
+follows every rule of this text: a line that names a module is left out together with the line of that module,
+and an outcome keeps the `refusal` or `question` that its `exit` asks for, with a shorter text if need be. One
+`message` of level `warning` and code `items-left-out`, without `item`, says so. In `changes`, the writer writes
+no list, or an unfinished one, and never
+a shorter one that looks whole. Neither the code nor the `message` is ever a `note`. A reader that concludes anything
+from what isn't there looks for this code first. The writer then truncates the data file at the end of the last
+remaining `inner`, updating `data` in `start` (hash and size) to match. If either item of a joined/rest pair
+would be left out, both are left out and the tree ends before the one that comes first in item-line order.
 
 ## Changing the format
 
@@ -992,13 +1082,15 @@ its own version. From the moment a program implements version 1, these rules hol
   except names that can appear in `changes`
   (region names), which need a new version; and fields that begin with `x-`. Reader conformance is defined by the
   rules of this text together with the normative value sets of its version's schema: schema copies of one version
-may differ only within these tolerated categories — never in the `type` enum or the file/volume/section
-classification — and a reader never refuses a stream because a schema copy differs within them. The first-`subtype`
-rule above is writer-side judgment readers cannot verify; that is an accepted residual risk, like the nested-object
-one. The schema guides writers (every line fits the writer's own current schema).
+  may differ only within these tolerated categories — never in the `type` enum or the file/volume/section
+  classification — and a reader never refuses a stream because a schema copy differs within them. The first-`subtype`
+  rule above is writer-side judgment readers cannot verify; that is an accepted residual risk, like the nested-object
+  one. The schema guides writers (every line fits the writer's own current schema).
+- **The rules of [Streams](#streams)**, the token rules and the limits of a line are the same in every version, so that a
+  reader finds the end of a stream that it can't read.
 - **A new version** is needed for everything else: new kinds of lines, new fields in `changes` or fields that are
   always there, new fixed values of a field that has no `unknown` value, something removed, renamed or with another
-  meaning, or a writer leaving out what was always there. `version` is a positive integer; readers accept versions
+  meaning, or a writer leaving out what was always there. `version` is a whole number from 1 to 2^53 - 1; readers accept versions
   up to their own, each stream read by the rules text and the schema of its own version, and refuse higher ones.
   The schema and the rules text ship per version, and readers retain both for every version they accept.
 - **Own additions:** fields that begin with `x-` never become a part of the format. Every reader skips them, in
@@ -1011,26 +1103,26 @@ one. The schema guides writers (every line fits the writer's own current schema)
 | Command | |
 |---|---|
 | `UEFIExtract image.bin utef` | writes the tree to the standard output |
-| `... --data FILE` | also writes the data file, to FILE (without the option, to N.data beside the stream file N; a stream written to standard output has no default name — use `--data FILE`) |
+| `... --data FILE` | writes the data file to FILE. It is written only if `--data FILE` is given |
 | `... --info` | adds the field `info` |
 | `UEFIBuild image.bin changes.utef -o new.bin` | takes a list in either form. One of this format begins with `{` — its first byte, since no whitespace may precede the object |
 | `... --utef` | writes the outcome to the standard output instead of text, with the log if `--log` is given |
+| `... --plan` | says what the list would lead to, and writes no image. The outcome carries `plan` |
 
 - **Standard output** has only the stream. Everything else goes to the standard error output.
-- **Files** are named after the image: `image.bin.utef` and `image.bin.utef.data` — the data file of a stream file
-  N is N.data; the name is a convention, not the binding — the data file belongs to the stream whose `data` has its
-  hash and size, whatever file it was read from. **A program never overwrites an existing file silently.** New
-  sidecar and payload files are created with `O_CREAT|O_EXCL|O_NOFOLLOW` per component, never following symlinks;
-  on a name conflict the writer refuses or takes a fresh name (text lists take the next number, as
-  `changelist.md` says). **A file that the user names as the output** — on the command line, or in a dialog that
-  asks about replacing it — **is the user's yes**. A file whose name the program makes up (`N.data` beside a
-  stream, sidecar and payload files) follows a decision table: an existing file with a program-made-up name is
-  overwritten only when **(a)** the program is interactive and the user confirmed the replace, or **(b)** the
-  program holds recorded pins of the old file and they match, verified on the same open file descriptor before
-  anything is truncated; **otherwise it refuses (non-interactive) or takes a fresh name**. "Unpinned" means no
-  recorded pins, so only case (a) can apply. A program never writes over the image, the list or a payload file.
-  The pins on a rewrite are those of the old stream being replaced — the hash and size the program recorded when
-  it wrote that file (in its own state or a sidecar of its own choosing).
+- **Files** are named after the image: `image.bin.utef` and `image.bin.utef.data`. UEFIExtract writes the data
+  file only if `--data FILE` is given, to FILE; without the option it writes none. For a reader, the data file
+  of a stream file N is N.data by convention; the name is not the binding — the data file belongs to the stream
+  whose `data` has its hash and size, whatever file it was read from. Existing files are replaced only under
+  the rules below. New sidecar and payload files are created with `O_CREAT|O_EXCL|O_NOFOLLOW` per component,
+  never following symlinks; on a name conflict the writer refuses or takes a fresh name (text lists take the
+  next number, as `changelist.md` says). **The file that the user names as output may replace an older one.**
+  It is refused (`wrong-file`) if it is the image, the list or a file that the list names, also under another
+  name or through a link, if it is no regular file, or if it is write-protected. The same holds for the log
+  beside it. Older files stay as they were unless the exit is `done`. The preceding output and log rules are
+  for UEFIBuild. UEFIExtract refuses the image itself as its data file with `wrong-file`; a folder or a
+  write-protected file is refused the same way and the old file stays. Any other file that may be written is
+  written over.
 
 ## Decisions
 
@@ -1038,9 +1130,10 @@ one. The schema guides writers (every line fits the writer's own current schema)
   without any tool, a program can write one after the other, and reading them takes much less time than parsing an
   image.
 - **One data file** and not one for each item: an image has thousands of items, and paths of nested folders get
-  too long for some systems. The bytes stay binary, so a program can map the file and cut out what it needs.
+  too long for some systems. The bytes stay binary, so a program can read the file and cut out what it needs.
 - **The image comes first** in the data file, so that one number is both the offset in the image and in the file,
-  and a reader given the data file has the image.
+  and a reader given the data file for a stream or its tree has the image; it does not supply the image for streams
+  behind that stream in the same input.
 - **Places are lists,** as packed data can lie in packed data, and the place of every item is computed by one
   stated formula — exactly, for contiguous, `chunks` and joined items alike — so that readers can verify it and
   pointing holds across writers.
@@ -1049,25 +1142,28 @@ one. The schema guides writers (every line fits the writer's own current schema)
 - **Unknown kinds are refused,** in every content the reader supports: a reader either understands a whole stream
   or refuses it, so a stream can never be silently incomplete. New kinds therefore need a new version.
 - **The JSON profile is strict** on purpose: token rules and value rules are separated and each states its scope,
-  so that independent readers in different languages agree on them, and a reference lexer ships with the schema.
+  so that independent readers in different languages agree on them, and the readers in the common repository show how.
 - **One item per place and type:** pointing needs no `which`, and a reader can refuse a tree that breaks the
-  invariant. The fallback that repairs parser drift is one stated algorithm that always ends with an item — the
-  root at worst —, not a judgment call.
+  invariant. The fallback that repairs parser drift is one stated algorithm that, in the lookup context of
+  [Pointing](#pointing-to-an-item), always ends with an item — the root at worst —, not a judgment call.
 - **Alignment bytes are allowed** between children: real firmware pads, and a reader that refused gaps would
   refuse every real tree. The optional `alignment` field lets a writer declare the padding that belongs to an
   item, so readers can check tiling when it is present; gaps without it are never refused.
-- **Acceptance is per stream and transport-independent:** a segmentation violation refuses the offending stream
+- **Acceptance is per stream and transport-independent for segmentation, refusal scoping and the byte limits:** a segmentation violation refuses the offending stream
   and what follows it, never what came before; every other refusal refuses only its own stream, and a `start`
   behind a refused stream's `end` begins a new legal stream; the byte limits apply per stream however it arrives.
 - **May-check and may-refuse rules are collected here** (the guarantee sentences point here): NFC/Cf name
   checks, filesystem-level name refusals, hardlink checks, the joined-inner byte correspondence when `data` is
-  named, and the `resolved` completeness check are all may-rules; a reader that does not perform them accepts.
-- **What the reader holds may change acceptance, and the text says where:** no image at all — refuse streams
-  that name one when looking for items or applying, accept unverified when only reading or re-saving; a DIFFERENT
-  image held (named hash/size mismatch) — refuse in every content; no tree — refuses
-  `findings`/`outcome`/`run` streams whose lines point to items (refusal is always stream-level), accepts
-  `changes` without fit checks (with BOTH the tree and the image, fit
-  checks run at read time; with only one of them, accepted without fit checks); no list — accept an outcome's `list` unverified; no payload open — no pin refusal;
+  named, `image_ranges` values calculated from `continues`, and the `resolved` completeness check are all may-rules;
+  a reader that does not perform them accepts.
+- **What the reader holds may change acceptance, and the text says where:** no image bytes — a reader only
+  reading or re-saving may accept unverified, an applying reader refuses, and a reader with the tree but no image
+  bytes refuses `findings`/`outcome`/`run` only on a line that points to an item while `changes` are accepted
+  without fit checks; a DIFFERENT image held (named hash/size mismatch) — refuse in every content; no tree — refuses
+  `findings`/`outcome`/`run` streams whose lines point to items when it looks for these (refusal is always
+  stream-level), accepts them when only reading or re-saving, and accepts `changes` without fit checks. With BOTH
+  the tree and the image, fit checks run at read time; with only one of them, the stream is accepted without fit
+  checks. No list — accept an outcome's `list` unverified; no payload open — no pin refusal;
   no Unicode tables — accept names a checking reader may refuse. The image/list asymmetry is deliberate: the image
   hash is exact and cheap and every place is meaningless without the right image, while fit checks need a tree the
   reader may not have — and a list accepted unverified is checked again when applied, so nothing is lost.
@@ -1078,7 +1174,13 @@ one. The schema guides writers (every line fits the writer's own current schema)
   work as they see fit (100,000,000 candidate checks per stream is the recommended bound). The fallback cap is
   deliberately NOT a refusal criterion: any threshold would count against the reader's own tree, so two conforming
   readers could refuse different streams — the agreement guarantee forbids that, and the bound is listed here
-  instead of in Limits.
+  instead of in Limits. At the bound, the root answer applies only where a reader looks for items and has both
+  the tree and the image of the image named by the stream, so two readers never resolve the same line to different
+  items because of their bounds. A `findings`, `outcome` or `run` stream that points to an item and names no image
+  is refused anyway.
+- **Stopping a scan at a stream limit is a may-rule:** a reader that stops refuses everything behind the point
+  where it stopped, since it cannot know where the stream would have ended. No conforming writer emits input that
+  reaches a limit, so two readers can disagree only on hostile input beyond a read-time limit.
 - **Apply-time caps bind only the applying builder:** a list whose application would exceed them is not applied
   and the outcome carries `exit` `wrong-list`; work within the caps is not a refusal criterion, and a reader that
   only reads or re-saves never evaluates them.
@@ -1094,21 +1196,35 @@ one. The schema guides writers (every line fits the writer's own current schema)
 
 Programs in different languages read and write this format. They agree if each passes these tests with the files
 in `examples/`. **Preconditions:** the reader holds the image of `tree.utef` (the first `image.size` bytes of
-`tree.utef.data`, whose hash matches `image`), its tree, and a data file for every accepted stream that names
-`data` — for `newer.utef` the same `tree.utef.data` serves, the `data` being identical; refused vectors name an
-image, hash or size that no provided file matches (so `image_not_held.utef` and `data_file_missing.utef` stay
-refusable), and, for a content the reader supports, a reader may refuse a stream for any of its violations in any
-order — a vector passes when the stream is refused for any of those violations, not merely because its content is
-unsupported; files
-whose names begin with `changes`
-(including `changes.utef` itself) are read against the image and tree of `tree.utef`, with fit checks running as
-[Pointing](#pointing-to-an-item) states for a reader that holds BOTH the tree and the image — so the `refused/changes_*` vectors are
-refused at read time under these preconditions. A program runs the files of the contents it supports and the
-files whose content can't be told, and refuses the others as unsupported; an unsupported-content refusal does not
-satisfy a content-specific expectation in the table below. **Constraints on the regenerated examples:** an
-accepted example contains no unknown kind of line, no bare-path change item, every outcome carrying `line`
-carries `list`, and `tree.utef` includes one item with a declared `alignment`; an example that predates these
-rules is refused where the table promises acceptance until it is regenerated.
+`tree.utef.data`, whose hash matches `image`), its tree, for each outcome the list that it answers, and a data file
+for every accepted stream that names `data` — for `newer.utef` the same `tree.utef.data` serves, the `data`
+being identical. Every stream that names an image names that of `tree.utef`, except `wrong_image.utef` and
+`image_not_held.utef`. "Names an image" means a `start` with `image` in a stream that a reader gets that far
+with; streams naming no image are untouched by this sentence. For `image_not_held.utef` the reader is given no
+image, and for `data_file_missing.utef` it is given no data file. Item lookup is scoped to the tree of the image
+named or given for that stream. `tests/vectors.json` says which file belongs to which and is normative for files,
+options, expected output, `found`, `behind`, and the exit code. `tests/run.py` checks `accepted`, `content`,
+`items`, `found`, `behind`, and the exit code only; independent readers and probes must check outcome-end details
+and refusal reasons.
+
+For a content the reader supports, a reader may refuse a stream for any of its violations in any order — a vector
+passes when the stream is refused for any of those violations, not merely because its content is unsupported.
+Files whose names begin with `changes` (including `changes.utef` itself) are read against the image and tree of
+`tree.utef`, with fit checks running as [Pointing](#pointing-to-an-item) states for a reader that holds BOTH the
+tree and the image — so the `refused/changes_*` vectors are refused at read time under these preconditions. A
+program runs the files of the contents it supports and the files whose content can't be told, and refuses the
+others as unsupported; an unsupported-content refusal does not satisfy a content-specific expectation in the
+table below. **Constraints on the examples:** an accepted example contains no unknown kind of line,
+no bare-path change item, every outcome carrying `line` carries `list`, and `tree.utef` includes one item with a
+declared `alignment`.
+
+**Options and output:** `--tree` takes the first stream of its file. `--no-image` overrides the image taken
+from `--tree`'s data file. `--image` together with `--no-image` is contradictory and exits 2; `--image` with
+another image than that of the tree also exits 2. `tests/README.md` defines one JSON line for each begun stream
+and one for a refused leading region. The stream containing the breaking line gets its line; nothing comes out
+for streams behind it, which are refused with it. The exit code is 1 if a stream or the leading region was
+refused. What is behind the last `end` and begins no stream gives `behind` and does not count; trailing garbage
+therefore remains accepted-with-warning with exit 0.
 
 | File | What a reader has to do |
 |---|---|
@@ -1124,32 +1240,51 @@ rules is refused where the table promises acceptance until it is regenerated.
 | `outcome_plan.utef` | an outcome whose `start` carries `plan`: `exit` `done` with no `new_image` and no `written`, legal only with `plan` |
 | `fallback_to_root.utef` | a finding whose pointed place fits no item but whose first range lies in the image: the fallback ends at the root |
 | `changes_overlapping_matches.utef` | accepted: a `P:` patch whose `find` matches at overlapping offsets — all matches are collected before writing and written in increasing offset order |
+| `changes_which_all.utef` | accepted: `which` `all` selects both files with the shared GUID, in numeric path order as `0.0.0` and `0.0.1` |
 | `packed_parent_with_children.utef` | accepted: an item with `packing` and no `inner` has children in its body as it is, with the ordinary footprint, offset-order and non-overlap rules |
-| `refused/*.utef` | refuse each. Those whose names begin with `changes_` are for the image of `tree.utef`. Required in this revision, besides the existing ones: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `place_beyond_declared_layout.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `no_image_data_without_image.utef`, `data_too_large.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `empty_object.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `name_with_guid.utef`, `subtype_on_none.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `run_second_state.utef`, `line_over_limit.utef`, `stream_over_limit.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef`, `find_bytes_over_limit.utef` |
+| `tree_joined.utef` | accepted: a joined item and its rest item, 20 items in all, with places recomputed by the general formula |
+| `tests/run.py` | makes further streams in a temporary folder, among them one at each limit and one a step over it, and those with every fixed name of the schema and with an unknown one in each field. `tests/README.md` says what each script makes |
+| `refused/*.utef` | refuse each single-stream file; for multi-stream files, `tests/vectors.json` states the expectation of each stream. Those whose names begin with `changes_` are for the image of `tree.utef`. Required in this revision, besides the existing ones: `unknown_kind.utef`, `kind_wrong_content.utef`, `same_place.utef`, `changes_two_fit.utef`, `changes_path_only.utef`, `changes_item_mixed_forms.utef`, `changes_file_absolute.utef`, `changes_file_dotdot.utef`, `changes_file_trailing_dot.utef`, `changes_file_device.utef`, `changes_file_backslash.utef`, `changes_file_colon.utef`, `changes_file_c1_control.utef`, `changes_file_device_superscript.utef`, `changes_which_malformed.utef`, `changes_which_n_gt_m.utef`, `changes_exit_done.utef`, `changes_exit_code_without_exit.utef`, `changes_pins_with_bytes.utef`, `changes_patch_find_and_offset.utef`, `changes_patches_over_limit.utef`, `changes_payload_over_limit.utef`, `wrong_image.utef`, `image_not_held.utef`, `start_mid_stream.utef`, `segmentation_in_refused.utef`, `blank_line.utef`, `bom.utef`, `crlf.utef`, `cr_inside_object.utef`, `deep_nesting.utef`, `place_beyond_image.utef`, `inner_gap.utef`, `inner_trailing_bytes.utef`, `data_file_missing.utef`, `problem_tree_wrong_data.utef`, `no_image_data_without_image.utef`, `data_zero_inners_trailing.utef`, `implicit_layout_too_large.utef`, `second_stream_with_data.utef`, `message_in_changes.utef`, `message_before_item.utef`, `row_gap.utef`, `root_missing.utef`, `root_with_inner.utef`, `root_with_alignment.utef`, `tree_no_items.utef`, `child_in_header.utef`, `joined_without_rest.utef`, `rest_with_inner.utef`, `rest_second.utef`, `continues_header_nonzero.utef`, `continues_no_fit.utef`, `continues_wrong_type.utef`, `joined_nested_in_inner.utef`, `image_ranges_missing.utef`, `image_ranges_three.utef`, `problem_second.utef`, `problem_not_last.utef`, `problem_with_done.utef`, `report_without_exit.utef`, `outcome_line_without_list.utef`, `outcome_line_zero.utef`, `outcome_list_mismatch.utef`, `outcome_list_multi_stream.utef`, `outcome_done_with_refusal.utef`, `new_image_without_done.utef`, `new_image_with_plan.utef`, `outcome_plan_false.utef`, `done_without_new_image.utef`, `log_written_without_new_image.utef`, `exponent_number.utef`, `escape_duplicate.utef`, `nan_constant.utef`, `nan_then_valid_stream.utef`, `padded_line_then_stream.utef`, `bad_level.utef`, `children_overlap.utef`, `children_out_of_order.utef`, `name_with_guid.utef`, `subtype_on_none.utef`, `number_on_volume.utef`, `guid_on_region.utef`, `wanted_for_without_needed.utef`, `call_status_and_reason.utef`, `handler_guid_without_guid.utef`, `handler_number_with_guid.utef`, `run_second_state.utef`, `place_over_limit.utef`, `path_over_limit.utef`, `text_over_limit.utef`, `find_over_limit.utef` |
 
 - **Image cases:** `wrong_image.utef` exercises the mismatch case (the reader holds a DIFFERENT image — refused
-  in every content); `image_not_held.utef` exercises the no-image case (the reader holds no image — refused only
-  when it looks for items or applies the stream, accepted unverified when only reading or re-saving).
+  in every content); `image_not_held.utef` exercises the no-image case (the reader is given
+  none for this vector and looks for items, so it refuses the stream on a line that points to an item; a reader
+  that only reads or re-saves accepts such a stream unverified, which this vector doesn't test).
+- **Vectors with several streams:** `tests/vectors.json` says for each stream whether it is refused and what
+  output line it gets. `nan_then_valid_stream.utef` pins `NaN` inside stream 1 before its `end`; stream 1 is
+  refused and stream 2 accepted. `second_stream_with_data.utef` has its first stream accepted and its second
+  refused. Apart from those two named cases, multi-stream vectors in `refused/` have no complete stream before
+  the first violation; the general `refused/*.utef` row does not refuse every stream in every multi-stream file.
 - **Warning class, not refusals:** `trailing_garbage_then_stream.utef` — garbage behind the last `end`
   followed by a well-formed stream: the trailing rule governs, the input is accepted-with-warning, the streams
-  before stand and the later `start` does not begin a stream; harnesses check the warning, not a refusal.
+  before stand and the later `start` does not begin a stream. Its output is the accepted line, then
+  `{"behind":true}`, with exit code 0; harnesses check the warning, not a refusal.
 - **Converter tests, not reader refusals:** `changes_patch_place_conversion.utef` — a converter refuses the
-  conversion of a place-based patch with a remark; readers accept the stream. **May-refuse vectors:**
-  `changes_file_not_nfc.utef` and a Cf-carrying name — a reader that checks Unicode refuses them, one that takes
-  bytes as-is may accept them; both behaviors conform. The old `refused/no_image.utef` (a stream naming `data`
-  without `image`) is renamed `no_image_data_without_image.utef`, so its basename no longer collides with the
-  accepted `no_image.utef`. `fallback_no_candidate.utef` and `continues_cycle.utef` are dropped: the root always
-  fits a single range, so the fallback always ends with an item, and a `continues` cycle is impossible under the
-  rest-item rules (a rest item has no `inner`) — readers may still refuse one defensively.
+  conversion of a place-based patch with a remark; readers accept the stream. Warning and converter vectors live
+  beside the accepted examples, not in `refused/`. May-refuse behavior has no file in `examples/`: each
+  implementation tests a name that is not in NFC and one with a Cf character itself, because a checking reader
+  refuses and a byte-as-is reader may accept; both behaviors conform.
+
+- **Renamed and dropped vectors:** the old `refused/no_image.utef` and its `tests/vectors.json` key are removed;
+  its replacement is `refused/no_image_data_without_image.utef`. The accepted root `no_image.utef` stays.
+  `refused/changes_not_finished.utef` is also removed: it now breaks the same end-field rule as
+  `changes_exit_done.utef`.
+  `fallback_no_candidate.utef` is dropped: in the lookup context of [Pointing](#pointing-to-an-item), the root
+  always fits a single range, so the fallback always ends with an item. A `findings`, `outcome` or `run` stream
+  that points to an item and names no image is refused anyway. `continues_cycle.utef` is dropped: a `continues` cycle is impossible under the rest-item rules (a rest
+  item has no `inner`) — readers may still refuse one defensively.
+- **Helper files:** every helper `.utef` under `examples/` has its own `tests/vectors.json` entry. Helper data may
+  use `.bin`, as `multi_stream_list.bin` does.
+
 - **Bytes that are no UTF-8** aren't in an example, as these are text files. A reader's own test has such a line, and
   refuses it.
 - **Writers:** every line fits the schema of its version, and a reader of another program takes the stream.
 - **Both ways:** changes that are read and written again are the same objects, with `file`, its pins and `bytes` as
-  they were, `x-` fields preserved, and sidecar files copied beside the new stream (an existing file is overwritten
-  only under the rewrite rule of [Commands](#commands)); a list turned into text and back keeps its changes when
-  converter and reader share a tree (the conversion resolves places against the converter's tree), except the
-  admitted divergences listed in [Changes](#changes), not its comments
-  and quoting, and pins do not survive the text form — converters say so; a place-based `patch` refuses the conversion with a remark. A text list that names an absolute path or a
+  they were, `x-` fields preserved, and sidecar files copied beside the new stream (one that is there already
+  isn't written over: with the same bytes it is the copy, with others the program refuses); a list turned into
+  text and back keeps its changes when
+  converter and reader share a tree (the conversion resolves places against the converter's tree), but not its
+  comments and quoting, and pins do not survive the text form — converters say so; a place-based `patch` refuses the conversion with a remark. A text list that names an absolute path or a
   name breaking the `file` rules cannot be converted and is refused with a remark.
 - **Places:** for every item of an image, looking for its place and type gives this item and never a second one,
   and recomputing the place by the formula of [Items](#items) — including the exact `chunks` and joined ranges —
