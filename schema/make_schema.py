@@ -172,7 +172,7 @@ kinds = {
                     allOf=[when('reason', ['build'], None, without('error')), when('error', ['no-room', 'size-too-large'], None, without('missing'))]),
     'question': line('question', {'risk': ENUM(*risks), 'text': TEXT, 'allowed': {'type': 'boolean'}}, {'items': LIST(ITEM_OF_OUTCOME)}),
     'note': line('note', {'text': TEXT}, {'item': REF('item')}),
-    'log': line('log', {'result': ENUM(*results), 'text': TEXT}, {'item': REF('item'), 'causes': LIST(REF('item')), 'written': LIST(REF('range')), 'packed_size': NUMBER}),
+    'log': line('log', {'result': ENUM(*results), 'text': TEXT}, {'item': REF('item'), 'causes': LIST(REF('item')), 'written': LIST(REF('range')), 'packed_size': COUNT}),
     'module': line('module', {'id': COUNT, 'role': ENUM('main', 'needed')}, {'item': REF('item'), 'text': TEXT, 'wanted_for': REF('guid')},
                    allOf=[when('role', ['needed'], None, without('wanted_for'))]),
     'call': line('call', {'module': COUNT, 'what': ENUM('entry', 'notification', 'handler'),
