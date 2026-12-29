@@ -1,0 +1,5 @@
+{"kind":"start","format":"utef","version":1,"content":"tree","program":"ExampleWriter","program_version":"1.0.0","image":{"sha256":"40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880","size":256},"data":{"sha256":"3e65b264d61707df43fb5c5ca08a0164da410f5036a7cea2bdef667cca7904e6","size":384}}
+{"kind":"item","path":"0","type":"image","subtype":"uefi","at":0,"header":0,"body":256,"place":[{"at":0,"size":256}]}
+{"kind":"item","path":"0.0","type":"file","subtype":"freeform","number":2,"at":32,"header":4,"body":28,"packing":"lzma","inner":{"at":256,"size":128},"place":[{"at":32,"size":32}]}
+{"kind":"item","path":"0.0.0","type":"section","subtype":"raw","number":25,"at":256,"header":0,"body":128,"place":[{"at":32,"size":32},{"at":0,"size":128}]}
+{"kind":"end","exit":"done","exit_code":0}

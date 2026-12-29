@@ -1,0 +1,4 @@
+{"kind":"start","format":"utef","version":1,"content":"outcome","program":"ExampleWriter","program_version":"1.0.0","image":{"sha256":"40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880","size":256},"list":{"form":"utef","sha256":"9b0a8dd3b1b486ea9f0fb25dc9dc2e701021e8d77924eeb5e2e15d9bcb7f4b8c"},"plan":true}
+{"kind":"resolved","line":2,"items":[{"place":[{"at":32,"size":32},{"at":0,"size":128}],"type":"section","path":"0.0.0"}]}
+{"kind":"note","text":"Made-up plan note."}
+{"kind":"end","exit":"done","exit_code":0}

@@ -3081,5 +3081,83 @@
         "accepted": false
       }
     ]
+  },
+  "writer/tree.utef": {
+    "says": [
+      {
+        "accepted": true,
+        "content": "tree",
+        "items": 3
+      }
+    ]
+  },
+  "writer/findings.utef": {
+    "tree": "writer/tree.utef",
+    "says": [
+      {
+        "accepted": true,
+        "content": "findings",
+        "found": [
+          {
+            "line": 2,
+            "items": [
+              "0.0.0"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "writer/changes.utef": {
+    "tree": "writer/tree.utef",
+    "says": [
+      {
+        "accepted": true,
+        "content": "changes",
+        "found": [
+          {
+            "line": 2,
+            "items": [
+              "0.0.0"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "writer/outcome.utef": {
+    "tree": "writer/tree.utef",
+    "list": "writer/changes.utef",
+    "says": [
+      {
+        "accepted": true,
+        "content": "outcome",
+        "found": [
+          {
+            "line": 2,
+            "items": [
+              "0.0.0"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "writer/run.utef": {
+    "tree": "writer/tree.utef",
+    "says": [
+      {
+        "accepted": true,
+        "content": "run",
+        "found": [
+          {
+            "line": 2,
+            "items": [
+              "0.0.0"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

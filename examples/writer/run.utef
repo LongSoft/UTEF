@@ -1,0 +1,4 @@
+{"kind":"start","format":"utef","version":1,"content":"run","program":"ExampleWriter","program_version":"1.0.0","image":{"sha256":"40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880","size":256}}
+{"kind":"module","id":1,"role":"main","item":{"place":[{"at":32,"size":32},{"at":0,"size":128}],"type":"section","path":"0.0.0"}}
+{"kind":"call","module":1,"what":"entry","ending":"returned","status":"0x0"}
+{"kind":"end","exit":"done","exit_code":0}

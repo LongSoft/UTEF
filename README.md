@@ -93,13 +93,14 @@ interface, expected answers, generators and differential tool.
 |---|---|
 | `spec/` | the text that defines the format |
 | `schema/` | the JSON Schema and [`make_schema.py`](schema/make_schema.py), which makes it from UEFITool's code |
-| `examples/` | made-up streams of each content; readers refuse those in `refused/` |
+| `examples/` | made-up streams, including the fixed suite in `writer/`; refusals are in `refused/` |
 | `tests/` | expected reader answers and the scripts that ask the implementations |
 | `python/`, `rust/`, `go/`, `cpp/`, `typescript/`, `c/` | reference implementations, each written from the text |
+| `writer/go/` | deterministic writer of the fixed conformance suite |
 
 ## Implement or contribute
 
-Each implementation has a command `utef-check` as described in [the test guide](tests/README.md). It uses the
+Each reader has a command `utef-check` as described in [the test guide](tests/README.md). It uses the
 standard library of its language only, or says in its own README why it needs more. An image comes from somebody
 else, so no stream may crash it, make it read outside of its data, or keep it busy without an end.
 
@@ -108,6 +109,7 @@ else, so no stream may crash it, make it read outside of its data, or keep it bu
   example before changing code.
 - See the reader guides for [C](c/README.md), [C++](cpp/README.md), [Go](go/README.md),
   [Python](python/README.md), [Rust](rust/README.md) and [TypeScript](typescript/README.md).
+  The fixed suite writer has its own [guide](writer/go/README.md).
 - Follow [the contributor rules](AGENTS.md), including the 120-character line limit and the requirement that
   examples remain made up.
 

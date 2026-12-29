@@ -5,3 +5,5 @@ __pycache__/
 /rust/target/
 /go/utef-check
 /go/utef-check.exe
+/writer/go/utef-write
+/writer/go/utef-write.exe
