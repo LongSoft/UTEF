@@ -2491,6 +2491,14 @@
       }
     ]
   },
+  "refused/outcome_list_start_inside_with_hash.utef": {
+    "list": "list_start_inside.bin",
+    "says": [
+      {
+        "accepted": false
+      }
+    ]
+  },
   "refused/changes_part_in_remove.utef": {
     "tree": "tree.utef",
     "says": [
@@ -2730,6 +2738,24 @@
   },
   "outcome_list_padded_start_behind.utef": {
     "list": "outcome_list_padded_start_behind_list.bin",
+    "says": [
+      {
+        "accepted": true,
+        "content": "outcome"
+      }
+    ]
+  },
+  "outcome_list_start_inside.utef": {
+    "list": "outcome_list_start_inside_list.bin",
+    "says": [
+      {
+        "accepted": true,
+        "content": "outcome"
+      }
+    ]
+  },
+  "outcome_list_blank_line_inside.utef": {
+    "list": "outcome_list_blank_line_inside_list.bin",
     "says": [
       {
         "accepted": true,

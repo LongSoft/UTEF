@@ -11,6 +11,7 @@ it only reads, and looks for no items.
 import bisect
 import collections
 import hashlib
+import io
 import json
 import os
 import re
@@ -789,15 +790,14 @@ def _check_list(named, held):
     """Whether these bytes are the list that an outcome names. Of a list in UTEF only its one stream is hashed"""
     if named['form'] == 'utef':
         starts, at, end, is_between = 0, 0, None, True
-        for row in held.split(b'\n')[:-1]:
-            at += len(row) + 1
+        for row, is_framed, size in _rows(io.BytesIO(held)):
+            at += size
             try:
-                need(row[:1] == b'{' and row[-1:] == b'}' and b'\r' not in row and len(row) <= MOST_LINE, '')
-                kind = parse(row).get('kind')
+                kind = parse(row).get('kind') if is_framed else None
             except Refused:
                 kind = None
-            if is_between and kind != 'start':
-                break
+            if not is_framed or (kind == 'start') != is_between:
+                break  # No stream begins behind a line that breaks one up, and that one is no whole stream
             starts, is_between = starts + is_between, kind == 'end'
             end = at if is_between and end is None else end
         need(starts <= 1, 'its list has several streams')
