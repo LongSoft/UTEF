@@ -28,7 +28,8 @@ def held(options):
         if not streams or not streams[0].tree:
             raise ValueError('%s is no tree: %s' % (options.tree, streams[0].reason if streams else 'it is empty'))
         tree = streams[0].tree
-        image = tree.image
+        if 'data' in streams[0].lines[0]:  # Only the data file has the bytes of the image. A tree alone just names it
+            image = tree.image
     if options.image:
         with open(options.image, 'rb') as file:
             data = file.read()

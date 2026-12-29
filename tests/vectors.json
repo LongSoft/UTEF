@@ -2499,6 +2499,14 @@
       }
     ]
   },
+  "refused/findings_tree_without_data.utef": {
+    "tree": "small_tree.utef",
+    "says": [
+      {
+        "accepted": false
+      }
+    ]
+  },
   "refused/changes_part_in_remove.utef": {
     "tree": "tree.utef",
     "says": [
