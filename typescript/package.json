@@ -1,14 +1,21 @@
 {
   "name": "utef",
+  "version": "1.0.0",
   "description": "A reader for UTEF, the UEFITool Exchange Format",
   "license": "BSD-2-Clause",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "engines": { "node": ">=26" },
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
     "check": "node utef-check.ts",
     "names": "node make-names.ts",
     "test": "node --test --test-concurrency=2 \"tests/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
   }
 }

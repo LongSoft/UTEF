@@ -7,3 +7,4 @@ __pycache__/
 /go/utef-check.exe
 /writer/go/utef-write
 /writer/go/utef-write.exe
+node_modules/

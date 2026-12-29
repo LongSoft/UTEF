@@ -12,7 +12,7 @@ There is nothing to build:
 
     node utef-check.ts ../examples/small_tree.utef
     node --test "tests/*.test.ts"  # the tests. They take about 20 seconds
-    tsc -p .                       # checks the types, and needs the package @types/node
+    npm ci && npm exec -- tsc -p . # checks the types, with the packages that package-lock.json names
     node make-names.ts             # after a change of the schema: writes src/names.ts again
 
 The [test guide](../tests/README.md) describes the command, and the tests that all readers share. In the folder above
